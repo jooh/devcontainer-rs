@@ -1,5 +1,5 @@
 {
-	"upstreamCommit": "0d38c68a2132655de219062ec7859fbef94ff255",
+	"upstreamCommit": "38106be70f3ae96eb8632ef2f0568e927b454d19",
 	"suites": [
 		{
 			"upstreamTest": "upstream/src/test/cli.build.test.ts",
@@ -257,9 +257,11 @@
 			"upstreamTest": "upstream/src/test/dockerComposeUtils.test.ts",
 			"status": "covered",
 			"nativeTests": [
-				"cmd/devcontainer/src/runtime/compose/tests.rs"
+				"cmd/devcontainer/src/runtime/compose/tests.rs",
+				"cmd/devcontainer/src/runtime/compose/project.rs",
+				"cmd/devcontainer/src/runtime/compose/yaml.rs"
 			],
-			"notes": "Native compose utility coverage now mirrors upstream build-info parsing for image-only services, string and object build forms, default Dockerfile/default context behavior, build targets, and build args."
+			"notes": "Native compose utility coverage now mirrors upstream build-info parsing for image-only services, string and object build forms, default Dockerfile/default context behavior, build targets, and build args. Project names supplied by top-level merge keys, nested merges, explicit override precedence, and ordered merge sources are also covered."
 		},
 		{
 			"upstreamTest": "upstream/src/test/dockerUtils.test.ts",

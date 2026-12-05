@@ -167,7 +167,7 @@ Manual acceptance suite shape:
 make acceptance-fixtures-check
 ```
 
-The Node-based checks do not require installing project dependencies; they use built-in Node modules only. Node 20+ is still required to run them.
+The Node-based checks do not require installing project dependencies; they use built-in Node modules only. Node 22.12+ is still required to run them.
 
 Generated command reference:
 

@@ -2,7 +2,7 @@
 
 Machine-readable upstream test coverage inventory for the native Rust CLI.
 
-- Upstream commit: `0d38c68a2132655de219062ec7859fbef94ff255`
+- Upstream commit: `38106be70f3ae96eb8632ef2f0568e927b454d19`
 - Upstream tests inventoried: `38`
 - Covered: `15`
 - Partial: `23`
@@ -37,7 +37,7 @@ Machine-readable upstream test coverage inventory for the native Rust CLI.
 | `upstream/src/test/container-templates/containerTemplatesOCI.test.ts` | partial | `cmd/devcontainer/src/commands/collections/tests/templates.rs`<br>`cmd/devcontainer/tests/cli_smoke/collections.rs` | Native coverage now includes workspace-local OCI metadata lookup and archive-backed template apply flows, but live registry template fetch behavior is still missing. |
 | `upstream/src/test/container-templates/templatesCLICommands.test.ts` | partial | `cmd/devcontainer/tests/cli_smoke/collections.rs`<br>`cmd/devcontainer/src/commands/collections/tests/templates.rs`<br>`cmd/devcontainer/src/commands/collections/tests/publish.rs` | Template CLI commands now cover workspace-local OCI metadata and apply flows, but published-template behavior is still partial without live registry fetches. |
 | `upstream/src/test/disallowedFeatures.test.ts` | covered | `cmd/devcontainer/src/commands/configuration/features/control.rs`<br>`cmd/devcontainer/src/commands/configuration/tests/read.rs`<br>`cmd/devcontainer/src/commands/collections/tests/features.rs` | Native coverage now includes prefix matching plus command-level failures for read-configuration and features resolve-dependencies. |
-| `upstream/src/test/dockerComposeUtils.test.ts` | covered | `cmd/devcontainer/src/runtime/compose/tests.rs` | Native compose utility coverage now mirrors upstream build-info parsing for image-only services, string and object build forms, default Dockerfile/default context behavior, build targets, and build args. |
+| `upstream/src/test/dockerComposeUtils.test.ts` | covered | `cmd/devcontainer/src/runtime/compose/tests.rs`<br>`cmd/devcontainer/src/runtime/compose/project.rs`<br>`cmd/devcontainer/src/runtime/compose/yaml.rs` | Native compose utility coverage now mirrors upstream build-info parsing for image-only services, string and object build forms, default Dockerfile/default context behavior, build targets, and build args. Project names supplied by top-level merge keys, nested merges, explicit override precedence, and ordered merge sources are also covered. |
 | `upstream/src/test/dockerfileUtils.test.ts` | covered | `cmd/devcontainer/src/runtime/dockerfile.rs`<br>`cmd/devcontainer/tests/runtime_build_smoke/dockerfile.rs` | Native Dockerfile utility coverage now mirrors upstream final-stage naming, Dockerfile extraction, base image and USER resolution, ARG/ENV precedence, stage alias traversal, build arg expressions, syntax directives, quoted images, lowercase instructions, and ENV forms. |
 | `upstream/src/test/dockerUtils.test.ts` | partial | `cmd/devcontainer/src/runtime/container/engine_run.rs`<br>`cmd/devcontainer/src/runtime/image.rs` | Native coverage exercises concurrent container removal retries and Docker image-name qualification; live registry image inspection remains out of scope. |
 | `upstream/src/test/dotfiles.test.ts` | covered | `cmd/devcontainer/tests/runtime_lifecycle_smoke/dotfiles.rs` | Native dotfiles coverage includes ordering, reinstall markers, and personalization stop behavior. |

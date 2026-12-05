@@ -1,5 +1,5 @@
 {
   "submodulePath": "upstream",
-  "pinnedCommit": "0d38c68a2132655de219062ec7859fbef94ff255",
-  "compatibilityContract": "This repository targets upstream/ at commit 0d38c68a2132655de219062ec7859fbef94ff255."
+  "pinnedCommit": "38106be70f3ae96eb8632ef2f0568e927b454d19",
+  "compatibilityContract": "This repository targets upstream/ at commit 38106be70f3ae96eb8632ef2f0568e927b454d19."
 }
