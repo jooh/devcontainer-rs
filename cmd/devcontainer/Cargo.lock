@@ -82,6 +82,7 @@ dependencies = [
  "base64",
  "flate2",
  "saphyr",
+ "saphyr-parser",
  "serde",
  "serde_json",
  "sha2",

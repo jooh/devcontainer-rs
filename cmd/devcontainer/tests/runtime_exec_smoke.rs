@@ -598,3 +598,25 @@ fn exec_keeps_explicit_remote_env_home() {
     assert!(invocations.contains("-e HOME=/custom-home"));
     assert!(!invocations.contains("-e HOME=/home/vscode"));
 }
+
+/// Numeric-looking process arguments must retain their exact spelling.
+#[test]
+fn exec_preserves_numeric_arguments_verbatim() {
+    let harness = RuntimeHarness::new();
+    let output = harness.run(
+        &[
+            "exec",
+            "--docker-path",
+            harness.fake_podman.to_str().unwrap(),
+            "--container-id",
+            "fake-container-id",
+            "/bin/echo",
+            "1.0",
+            "007",
+            "0x10",
+        ],
+        &[],
+    );
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "1.0 007 0x10\n");
+}

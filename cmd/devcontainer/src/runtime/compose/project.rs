@@ -65,15 +65,12 @@ fn compose_project_name_from_dotenv(compose_files: &[PathBuf]) -> Result<Option<
 
 pub(super) fn compose_name_from_file(compose_file: &Path) -> Result<Option<String>, String> {
     let raw = std::fs::read_to_string(compose_file).map_err(|error| error.to_string())?;
-    Ok(raw.lines().find_map(|line| {
-        if line.starts_with(' ') || line.starts_with('\t') {
-            return None;
-        }
-        line.strip_prefix("name:")
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(substitute_compose_env)
-    }))
+    let document = super::yaml::from_str(&raw)?;
+    Ok(document
+        .as_mapping_get("name")
+        .and_then(|value| value.as_str())
+        .filter(|value| !value.trim().is_empty())
+        .map(substitute_compose_env))
 }
 
 pub(super) fn substitute_compose_env(value: &str) -> String {
@@ -178,4 +175,25 @@ fn is_compose_variable_start(character: char) -> bool {
 
 fn is_compose_variable_continue(character: char) -> bool {
     character == '_' || character.is_ascii_alphanumeric()
+}
+
+#[cfg(test)]
+mod upstream_merge_tests {
+    /// A top-level merge must supply the Compose project name.
+    #[test]
+    fn project_name_from_merge_key() {
+        let root = crate::test_support::unique_temp_dir("compose-merged-name");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("compose.yml");
+        std::fs::write(
+            &path,
+            "x-common: &common\n  name: devcontainer\n<<: *common\nservices: {}\n",
+        )
+        .unwrap();
+        assert_eq!(
+            super::compose_name_from_file(&path).unwrap().as_deref(),
+            Some("devcontainer")
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
