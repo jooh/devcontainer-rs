@@ -151,9 +151,18 @@ fn build_base_image(
         .or_else(|| build.get("dockerFile"))
         .and_then(Value::as_str)
         .unwrap_or("Dockerfile");
-    let context = build.get("context").and_then(Value::as_str).unwrap_or(".");
     let dockerfile_path = resolve_relative(config_root, dockerfile);
-    let context_path = resolve_relative(config_root, context);
+    let context_path = build
+        .get("context")
+        .and_then(Value::as_str)
+        .filter(|context| !context.is_empty())
+        .map(|context| resolve_relative(config_root, context))
+        .unwrap_or_else(|| {
+            dockerfile_path
+                .parent()
+                .unwrap_or(config_root)
+                .to_path_buf()
+        });
     let mut engine_args = engine_build_args(args, image_name, &dockerfile_path, stage);
     if engine::pull_always_requested(args) {
         engine_args.push("--pull".to_string());
@@ -1165,7 +1174,7 @@ exit 0
         let log = fs::read_to_string(log).expect("engine log");
         assert!(log.contains("Dockerfile.alt"), "{log}");
         assert!(
-            log.contains(&format!(" {}", root.join(".devcontainer/.").display())),
+            log.contains(&format!(" {}", root.join(".devcontainer").display())),
             "{log}"
         );
     }
@@ -1194,7 +1203,7 @@ exit 0
         let log = fs::read_to_string(log).expect("engine log");
         assert!(log.contains("Dockerfile"), "{log}");
         assert!(
-            log.contains(&format!(" {}", root.join(".devcontainer/.").display())),
+            log.contains(&format!(" {}", root.join(".devcontainer").display())),
             "{log}"
         );
     }
