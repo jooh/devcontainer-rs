@@ -151,9 +151,18 @@ fn build_base_image(
         .or_else(|| build.get("dockerFile"))
         .and_then(Value::as_str)
         .unwrap_or("Dockerfile");
-    let context = build.get("context").and_then(Value::as_str).unwrap_or(".");
     let dockerfile_path = resolve_relative(config_root, dockerfile);
-    let context_path = resolve_relative(config_root, context);
+    let context_path = build
+        .get("context")
+        .and_then(Value::as_str)
+        .filter(|context| !context.is_empty())
+        .map(|context| resolve_relative(config_root, context))
+        .unwrap_or_else(|| {
+            dockerfile_path
+                .parent()
+                .unwrap_or(config_root)
+                .to_path_buf()
+        });
     let mut engine_args = engine_build_args(args, image_name, &dockerfile_path, stage);
     if engine::pull_always_requested(args) {
         engine_args.push("--pull".to_string());
@@ -1033,6 +1042,57 @@ exit 0
     }
 
     #[test]
+    fn build_base_image_defaults_context_to_dockerfile_parent() {
+        let root = unique_temp_dir("devcontainer-build-context");
+        let config_root = root.join(".devcontainer");
+        let cases = [
+            (
+                json!({"dockerfile": "../dev/Dockerfile"}),
+                config_root.join("../dev"),
+            ),
+            (
+                json!({"dockerfile": root.join("dev/Dockerfile")}),
+                root.join("dev"),
+            ),
+            (
+                json!({"dockerfile": "../dev/Dockerfile", "context": ""}),
+                config_root.join("../dev"),
+            ),
+            (
+                json!({"dockerfile": "../dev/Dockerfile", "context": "."}),
+                config_root.join("."),
+            ),
+            (
+                json!({"dockerfile": "../dev/Dockerfile", "context": "../dev"}),
+                config_root.join("../dev"),
+            ),
+            (json!({"dockerfile": "Dockerfile"}), config_root.clone()),
+        ];
+        let log = root.join("engine.log");
+        let engine = write_engine_script(
+            &root,
+            &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", log.display()),
+        );
+        let args = ["--docker-path".to_string(), engine.display().to_string()];
+        for (build, expected_context) in cases {
+            let resolved = resolved_config(&root, json!({"build": build}));
+            build_base_image(
+                &resolved,
+                &args,
+                "example/context:test",
+                BuildStage::Terminal,
+            )
+            .expect("base image");
+            let invocation = fs::read_to_string(&log).expect("engine argv");
+            assert_eq!(
+                invocation.lines().last(),
+                expected_context.to_str(),
+                "{build}"
+            );
+        }
+    }
+
+    #[test]
     fn build_image_builds_base_image_with_args_and_pushes_successfully() {
         let root = unique_temp_dir("devcontainer-build-base-success");
         let resolved = resolved_config(
@@ -1114,7 +1174,7 @@ exit 0
         let log = fs::read_to_string(log).expect("engine log");
         assert!(log.contains("Dockerfile.alt"), "{log}");
         assert!(
-            log.contains(&format!(" {}", root.join(".devcontainer/.").display())),
+            log.contains(&format!(" {}", root.join(".devcontainer").display())),
             "{log}"
         );
     }
@@ -1143,7 +1203,7 @@ exit 0
         let log = fs::read_to_string(log).expect("engine log");
         assert!(log.contains("Dockerfile"), "{log}");
         assert!(
-            log.contains(&format!(" {}", root.join(".devcontainer/.").display())),
+            log.contains(&format!(" {}", root.join(".devcontainer").display())),
             "{log}"
         );
     }

@@ -14,6 +14,7 @@
 	shellcheck \
 	build-release \
 	real-engine-feature-user-smoke \
+	real-engine-build-context-smoke \
 	real-engine-lifecycle-smoke \
 	real-engine-lifecycle-smoke-docker \
 	real-engine-lifecycle-smoke-podman \
@@ -103,13 +104,18 @@ build-release:
 real-engine-feature-user-smoke: build-release
 	./scripts/standalone/feature-user-smoke.sh $(RELEASE_BINARY)
 
+real-engine-build-context-smoke: build-release
+	./scripts/standalone/build-context-smoke.sh $(RELEASE_BINARY)
+
 real-engine-lifecycle-smoke: real-engine-lifecycle-smoke-docker real-engine-lifecycle-smoke-podman
 
 real-engine-lifecycle-smoke-docker: build-release
+	./scripts/standalone/build-context-smoke.sh $(RELEASE_BINARY)
 	./scripts/standalone/real-engine-smoke.sh $(RELEASE_BINARY)
 	./scripts/standalone/feature-user-smoke.sh $(RELEASE_BINARY)
 
 real-engine-lifecycle-smoke-podman: build-release
+	./scripts/standalone/build-context-smoke.sh $(RELEASE_BINARY) podman
 	./scripts/standalone/real-engine-smoke.sh $(RELEASE_BINARY) --docker-path podman --docker-compose-path podman-compose
 	./scripts/standalone/feature-user-smoke.sh $(RELEASE_BINARY) podman
 
