@@ -30,6 +30,24 @@ devcontainer --version
 Homebrew resolves `jooh/tap` from the tap repository
 `jooh/homebrew-tap`.
 
+## Docker CLI types
+
+Both npm entry packages include the pinned upstream Docker invocation types for
+tools that implement a Docker-compatible CLI:
+
+```ts
+import type { DockerOptionName } from '@devcontainer-rs/cli/dist/spec-shutdown/dockerCLITypes.js';
+
+type Unhandled = Exclude<DockerOptionName<'run'>, '--init' | '--mount'>;
+```
+
+Use the same path under `devcontainer-rs` for the unscoped package. These are
+type-only imports with no JavaScript module at that path. The declarations
+describe the upstream compatibility baseline, including environment conditions
+and joined options; native extensions and user-provided arguments may go beyond
+it. Docker Compose is outside this type surface. See the
+[compatibility notes](docs/upstream/docker-cli-types.md) for scope and provenance.
+
 ## Stable Runtime Environment Defaults
 
 `devcontainer-rs` supports convenience environment variables for stable local

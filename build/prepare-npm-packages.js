@@ -147,7 +147,7 @@ function renderWrapperPackageJson(wrapper, version) {
       node: ">=20.0.0",
     },
     bin: wrapper.bin,
-    files: ["bin", "launcher.js", "runtime-config.js"],
+    files: ["bin", "launcher.js", "runtime-config.js", "dist/spec-shutdown/dockerCLITypes.d.ts", "UPSTREAM-LICENSE.txt"],
     optionalDependencies: binaryOptionalDependencies(version),
   };
 }
@@ -184,6 +184,26 @@ function stageWrapper(outputDir, wrapper, version) {
     path.join(NPM_SOURCE_DIR, "runtime-config.js"),
     path.join(packageDir, "runtime-config.js"),
   );
+  copyFile(
+    path.join(ROOT, "upstream", "src", "spec-shutdown", "dockerCLITypes.ts"),
+    path.join(packageDir, "dist", "spec-shutdown", "dockerCLITypes.d.ts"),
+  );
+  copyFile(path.join(ROOT, "upstream", "LICENSE.txt"), path.join(packageDir, "UPSTREAM-LICENSE.txt"));
+  const baseline = require("../docs/upstream/compatibility-baseline.json");
+  fs.writeFileSync(path.join(packageDir, "README.md"), `# ${wrapper.packageName}
+
+Native Rust Dev Containers CLI. See https://github.com/jooh/devcontainer-rs for usage.
+
+## Upstream Docker CLI types
+
+Type-only imports from \`${wrapper.packageName}/dist/spec-shutdown/dockerCLITypes.js\`
+provide the Docker invocation and output types of upstream devcontainers/cli at
+\`${baseline.pinnedCommit}\`. They describe the upstream compatibility baseline,
+not an exhaustive contract for native extensions or user-supplied arguments.
+Docker Compose is outside this type surface. There is no JavaScript module at
+this path; use \`import type\`. The declarations are copied verbatim from the
+canonical submodule during packaging; its license is in UPSTREAM-LICENSE.txt.
+`);
   for (const binPath of Object.values(wrapper.bin)) {
     createWrapperBin(path.join(packageDir, binPath));
   }

@@ -98,6 +98,51 @@ function detectHostTarget(system = {}) {
   return resolveBinaryPackage(system);
 }
 
+/** Compile real consumers of the declarations installed from an npm tarball. */
+function checkDockerCliTypes(installDir, packageName) {
+  const root = path.resolve(__dirname, "..");
+  const declarationPath = "dist/spec-shutdown/dockerCLITypes.d.ts";
+  const installed = path.join(installDir, "node_modules", packageName);
+  assert.equal(
+    fs.readFileSync(path.join(installed, declarationPath), "utf8"),
+    fs.readFileSync(path.join(root, "upstream/src/spec-shutdown/dockerCLITypes.ts"), "utf8"),
+  );
+  assert.equal(
+    fs.readFileSync(path.join(installed, "UPSTREAM-LICENSE.txt"), "utf8"),
+    fs.readFileSync(path.join(root, "upstream/LICENSE.txt"), "utf8"),
+  );
+  const consumer = path.join(installDir, "consumer.mts");
+  const importPath = `${packageName}/dist/spec-shutdown/dockerCLITypes.js`;
+  fs.writeFileSync(consumer, `
+import type { DockerOptionName, DockerOptionValue, DockerJoinedOptionName, DockerConditionsOf, DockerInvocation, ContainerDetails, ImageDetails, DockerEvent } from "${importPath}";
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+export const joined: Equal<DockerJoinedOptionName<'run'>, '--sig-proxy' | '--userns'> = true;
+export const conditions: Equal<DockerConditionsOf<'events --format json'>, 'podman' | 'notWslc'> = true;
+export const buildkit: Equal<DockerConditionsOf<'buildx build --load'>, 'buildkit'> = true;
+export const unhandled: Exclude<DockerOptionName<'run'>, Exclude<DockerOptionName<'run'>, '--init'>> = '--init';
+export const inspect: DockerOptionValue<'inspect', '--type'> = 'image';
+export const invocation: DockerInvocation = { command: 'run', options: [['--init'], ['--sig-proxy', 'false']], image: 'image' };
+export const container: ContainerDetails = { Id: 'c1', Created: '', State: { Status: 'running', StartedAt: '' }, Config: { User: 'root', Env: ['PATH=/bin'] as const, Labels: null }, NetworkSettings: { Ports: {} } };
+export const image: ImageDetails = { Architecture: 'arm64', Os: 'linux', Config: { User: 'root', Env: null, Labels: null, Entrypoint: null, Cmd: ['sh'] as const } };
+export const event: DockerEvent = { Action: 'start', id: 'c1' };
+`);
+  const compiler = path.join(root, "upstream/node_modules/typescript/bin/tsc");
+  const compilerArgs = [compiler, "--strict", "--noEmit", "--module", "NodeNext", "--target", "es2022", consumer];
+  execFileSync(process.execPath, compilerArgs, { cwd: installDir, stdio: "inherit" });
+  fs.writeFileSync(consumer, `
+import type { DockerOptionName, DockerOptionValue } from "${importPath}";
+export const option: DockerOptionName<'run'> = '--not-an-option';
+export const value: DockerOptionValue<'inspect', '--type'> = 'volume';
+`);
+  assert.throws(
+    () => execFileSync(process.execPath, compilerArgs, { cwd: installDir, encoding: "utf8", stdio: "pipe" }),
+    (error) => error.status === 2
+      && error.stdout.includes("Type '\"--not-an-option\"' is not assignable")
+      && error.stdout.includes("Type '\"volume\"' is not assignable"),
+    "packed declarations must reject unknown options and fixed values",
+  );
+}
+
 function main() {
   const artifactsDir = mkTempDir("devcontainer-rs-artifacts-");
   const outputDir = mkTempDir("devcontainer-rs-packages-");
@@ -132,8 +177,9 @@ function main() {
     `devcontainer-rs-cli-${VERSION}.tgz`,
   );
 
+  const wrapperInstallDir = mkTempDir("devcontainer-rs-install-");
   installAndRun(
-    mkTempDir("devcontainer-rs-install-"),
+    wrapperInstallDir,
     {
       "devcontainer-rs": `file:${wrapperTarball}`,
       [hostTarget.packageName]: `file:${nativeTarball}`,
@@ -141,6 +187,7 @@ function main() {
     ["npm", "exec", "--no", "--", "devcontainer-rs", "--version"],
     `devcontainer ${VERSION} ${hostTarget.target}`,
   );
+  checkDockerCliTypes(wrapperInstallDir, "devcontainer-rs");
 
   const scopedInstallDir = mkTempDir("devcontainer-rs-install-scoped-");
   installAndRun(
@@ -155,6 +202,7 @@ function main() {
     ],
     `devcontainer ${VERSION} ${hostTarget.target}`,
   );
+  checkDockerCliTypes(scopedInstallDir, "@devcontainer-rs/cli");
 
   const directBinaryOutput = execFileSync(
     path.join(scopedInstallDir, "node_modules", ".bin", "devcontainer"),

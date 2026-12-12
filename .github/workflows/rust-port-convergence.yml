@@ -311,3 +311,23 @@ jobs:
 
       - name: Verify pinned upstream compatibility baseline
         run: node build/check-upstream-compatibility.js
+
+  npm-compatibility:
+    name: npm Package Compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Install upstream test tooling
+        run: npm install --prefix upstream --ignore-scripts --package-lock=false
+
+      - name: Check packaged launchers and Docker CLI declarations
+        run: make npm-package-smoke
