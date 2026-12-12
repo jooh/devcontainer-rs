@@ -2,7 +2,7 @@
 
 Generated from the pinned upstream CLI command matrix and static source evidence in the Rust implementation.
 
-- Upstream commit: `38106be70f3ae96eb8632ef2f0568e927b454d19`
+- Upstream commit: `af189f023cac30437889432799eedf48e010c730`
 - Source: `upstream/src/spec-node/devContainersSpecCLI.ts`
 - Declared upstream command paths present natively: `20/20`
 - Upstream options with a native source reference in mapped files: `213/213`

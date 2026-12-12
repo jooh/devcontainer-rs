@@ -1,5 +1,5 @@
 {
   "submodulePath": "upstream",
-  "pinnedCommit": "38106be70f3ae96eb8632ef2f0568e927b454d19",
-  "compatibilityContract": "This repository targets upstream/ at commit 38106be70f3ae96eb8632ef2f0568e927b454d19."
+  "pinnedCommit": "af189f023cac30437889432799eedf48e010c730",
+  "compatibilityContract": "This repository targets upstream/ at commit af189f023cac30437889432799eedf48e010c730 (main after v0.92.0; Docker CLI types and invocation refactor)."
 }

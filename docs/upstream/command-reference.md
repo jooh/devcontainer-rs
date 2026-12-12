@@ -2,7 +2,7 @@
 
 Generated from the pinned upstream CLI command matrix. This is a compatibility baseline, not a native behavior reference.
 
-- Upstream commit: `38106be70f3ae96eb8632ef2f0568e927b454d19`
+- Upstream commit: `af189f023cac30437889432799eedf48e010c730`
 - Source: `upstream/src/spec-node/devContainersSpecCLI.ts`
 
 ## Global Options

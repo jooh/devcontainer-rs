@@ -1,5 +1,5 @@
 {
-	"upstreamCommit": "38106be70f3ae96eb8632ef2f0568e927b454d19",
+	"upstreamCommit": "af189f023cac30437889432799eedf48e010c730",
 	"suites": [
 		{
 			"upstreamTest": "upstream/src/test/cli.build.test.ts",
@@ -254,6 +254,32 @@
 			"notes": "Native coverage now includes prefix matching plus command-level failures for read-configuration and features resolve-dependencies."
 		},
 		{
+			"upstreamTest": "upstream/src/test/dockerArgv.test.ts",
+			"status": "partial",
+			"nativeTests": [
+				"cmd/devcontainer/tests/docker_arg_smoke.rs",
+				"cmd/devcontainer/tests/runtime_build_smoke/dockerfile.rs",
+				"cmd/devcontainer/tests/runtime_build_smoke/features.rs",
+				"cmd/devcontainer/tests/runtime_exec_smoke.rs",
+				"cmd/devcontainer/tests/runtime_container_smoke/basic.rs"
+			],
+			"notes": "Native CLI tests exercise literal global argument prefixes, user build/run options, BuildKit, Podman, Features, and exec behavior. The upstream change preserves runtime argv; its new snapshot suite is also run directly during this update.",
+			"unportedScenarios": [
+				"an upstream-exact cross-runtime argv snapshot including its complete conditional-option matrix and WSL container scenarios"
+			]
+		},
+		{
+			"upstreamTest": "upstream/src/test/dockerCLITypes.test.ts",
+			"status": "partial",
+			"nativeTests": [
+				"build/check-npm-packages.js"
+			],
+			"notes": "Packed npm consumers compile type-only imports from both native entry packages, check option names, fixed values, joined options, inherited environment conditions, readonly output shapes, and reject invalid options/values. Declarations and license must match the canonical submodule.",
+			"unportedScenarios": [
+				"upstream internal TypeScript argument-assembly brands and environment evidence checks do not apply to the Rust implementation; the public declarations describe the upstream baseline, not native extensions"
+			]
+		},
+		{
 			"upstreamTest": "upstream/src/test/dockerComposeUtils.test.ts",
 			"status": "covered",
 			"nativeTests": [
@@ -264,15 +290,6 @@
 			"notes": "Native compose utility coverage now mirrors upstream build-info parsing for image-only services, string and object build forms, default Dockerfile/default context behavior, build targets, and build args. Project names supplied by top-level merge keys, nested merges, explicit override precedence, and ordered merge sources are also covered."
 		},
 		{
-			"upstreamTest": "upstream/src/test/dockerUtils.test.ts",
-			"status": "partial",
-			"nativeTests": [
-				"cmd/devcontainer/src/runtime/container/engine_run.rs",
-				"cmd/devcontainer/src/runtime/image.rs"
-			],
-			"notes": "Native coverage exercises concurrent container removal retries and Docker image-name qualification; live registry image inspection remains out of scope."
-		},
-		{
 			"upstreamTest": "upstream/src/test/dockerfileUtils.test.ts",
 			"status": "covered",
 			"nativeTests": [
@@ -280,6 +297,15 @@
 				"cmd/devcontainer/tests/runtime_build_smoke/dockerfile.rs"
 			],
 			"notes": "Native Dockerfile utility coverage now mirrors upstream final-stage naming, Dockerfile extraction, base image and USER resolution, ARG/ENV precedence, stage alias traversal, build arg expressions, syntax directives, quoted images, lowercase instructions, and ENV forms."
+		},
+		{
+			"upstreamTest": "upstream/src/test/dockerUtils.test.ts",
+			"status": "partial",
+			"nativeTests": [
+				"cmd/devcontainer/src/runtime/container/engine_run.rs",
+				"cmd/devcontainer/src/runtime/image.rs"
+			],
+			"notes": "Native coverage exercises concurrent container removal retries and Docker image-name qualification; live registry image inspection remains out of scope."
 		},
 		{
 			"upstreamTest": "upstream/src/test/dotfiles.test.ts",

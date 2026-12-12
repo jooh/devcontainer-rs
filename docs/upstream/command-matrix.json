@@ -1,5 +1,5 @@
 {
-	"upstreamCommit": "38106be70f3ae96eb8632ef2f0568e927b454d19",
+	"upstreamCommit": "af189f023cac30437889432799eedf48e010c730",
 	"sourcePath": "upstream/src/spec-node/devContainersSpecCLI.ts",
 	"globalOptions": [
 		"allow-cross-origin-auth-host",
