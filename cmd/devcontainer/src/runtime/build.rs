@@ -164,6 +164,19 @@ fn build_base_image(
                 .to_path_buf()
         });
     let mut engine_args = engine_build_args(args, image_name, &dockerfile_path, stage);
+    if !common::has_flag(args, "--no-cache") && !common::has_flag(args, "--build-no-cache") {
+        let config_caches = match build.get("cacheFrom") {
+            Some(Value::String(cache)) if !cache.is_empty() => vec![cache.as_str()],
+            Some(Value::Array(caches)) => caches.iter().filter_map(Value::as_str).collect(),
+            _ => Vec::new(),
+        };
+        let cli_caches = common::parse_option_values(args, "--cache-from");
+        append_cache_from(
+            args,
+            &mut engine_args,
+            cli_caches.iter().map(String::as_str).chain(config_caches),
+        );
+    }
     if engine::pull_always_requested(args) {
         engine_args.push("--pull".to_string());
     }
@@ -202,6 +215,10 @@ pub(crate) fn build_feature_image(
         write_feature_dockerfile(args, &build_context_dir, base_image, installations)?;
     let mut engine_args =
         engine_build_args(args, image_name, &dockerfile_path, BuildStage::Terminal);
+    if !common::has_flag(args, "--no-cache") && !common::has_flag(args, "--build-no-cache") {
+        let caches = common::parse_option_values(args, "--cache-from");
+        append_cache_from(args, &mut engine_args, caches.iter().map(String::as_str));
+    }
     engine_args.extend([
         "--build-arg".to_string(),
         format!("_DEV_CONTAINERS_IMAGE_USER={image_user}"),
@@ -314,10 +331,6 @@ fn engine_build_args(
     if common::has_flag(args, "--no-cache") || common::has_flag(args, "--build-no-cache") {
         engine_args.push("--no-cache".to_string());
     }
-    for value in common::parse_option_values(args, "--cache-from") {
-        engine_args.push("--cache-from".to_string());
-        engine_args.push(value);
-    }
     for value in &cache_to_values {
         engine_args.push("--cache-to".to_string());
         engine_args.push(value.clone());
@@ -344,6 +357,24 @@ fn engine_build_args(
         engine_args.push(output);
     }
     engine_args
+}
+
+fn append_cache_from<'a>(
+    args: &[String],
+    engine_args: &mut Vec<String>,
+    caches: impl Iterator<Item = &'a str>,
+) {
+    let mut caches = caches.peekable();
+    if caches.peek().is_none() {
+        return;
+    }
+    if engine::is_wslc(args) {
+        eprintln!("Ignoring the cache images, WSL containers do not support --cache-from.");
+        return;
+    }
+    for cache in caches {
+        engine_args.extend(["--cache-from".to_string(), cache.to_string()]);
+    }
 }
 
 fn is_buildx_cache_to_inline(buildx_cache_to: Option<&str>) -> bool {
@@ -577,11 +608,7 @@ mod tests {
         );
 
         assert!(contains_arg(&engine_args, "--no-cache"));
-        assert!(contains_arg(&engine_args, "--cache-from"));
-        assert!(contains_arg(
-            &engine_args,
-            "type=registry,ref=ghcr.io/example/cache:old"
-        ));
+        assert!(!contains_arg(&engine_args, "--cache-from"));
         assert!(contains_arg(&engine_args, "--cache-to"));
         assert!(contains_arg(
             &engine_args,

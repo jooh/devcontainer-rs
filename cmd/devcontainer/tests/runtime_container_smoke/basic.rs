@@ -1,6 +1,7 @@
 //! Runtime container smoke tests for basic up and workspace-mount behavior.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use crate::support::runtime_harness::{write_devcontainer_config, RuntimeHarness};
@@ -678,4 +679,51 @@ fn add_relative_git_worktree(repo_root: &std::path::Path, worktree_root: &std::p
         .status()
         .expect("git worktree add");
     assert!(status.success(), "git worktree add failed: {status:?}");
+}
+
+#[test]
+fn up_quotes_generated_wslc_workspace_and_feature_mount_paths() {
+    let harness = RuntimeHarness::new();
+    let workspace = harness.root.join("work,space");
+    write_devcontainer_config(
+        &workspace,
+        r#"{"image":"alpine:3.20","updateRemoteUserUID":false,"mounts":[{"type":"bind","source":"/host/config,dir","target":"/config,dir","readonly":true}]}"#,
+    );
+    let engine = harness.root.join("wslc");
+    fs::write(
+        &engine,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = -v ]; then echo wslc; exit 0; fi\nexec '{}' \"$@\"\n",
+            harness.fake_podman.display()
+        ),
+    )
+    .expect("engine wrapper");
+    fs::set_permissions(&engine, fs::Permissions::from_mode(0o755)).expect("mode");
+    let output = harness.run(
+        &[
+            "up",
+            "--docker-path",
+            engine.to_str().expect("engine path"),
+            "--workspace-folder",
+            workspace.to_str().expect("workspace path"),
+        ],
+        &[("FAKE_PODMAN_PS_DISABLE_DEFAULT", "1")],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let invocations = harness.read_engine_argv();
+    let run = invocations
+        .iter()
+        .find(|call| call[0] == "run")
+        .expect("container run");
+    let expected_workspace = format!("{}:/workspaces/work,space", workspace.display());
+    assert!(
+        run.windows(2)
+            .any(|pair| pair == ["-v", &expected_workspace]),
+        "{run:?}"
+    );
+    assert!(
+        run.windows(2)
+            .any(|pair| pair == ["-v", "/host/config,dir:/config,dir:ro"]),
+        "{run:?}"
+    );
 }

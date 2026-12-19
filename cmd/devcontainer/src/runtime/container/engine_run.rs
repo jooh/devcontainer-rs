@@ -12,6 +12,7 @@ use super::super::context::{
     additional_mounts_for_workspace_target, workspace_mount_for_args, ResolvedConfig,
 };
 use super::super::engine;
+use super::super::image::inspect_image_with_missing_config;
 use super::super::metadata::serialized_container_metadata;
 use super::super::mounts::{mount_args_for_engine, mount_value_to_engine_arg};
 
@@ -193,38 +194,27 @@ pub(crate) fn inspect_image_environment(
     args: &[String],
     image_name: &str,
 ) -> Result<HashMap<String, String>, String> {
-    let mut result = engine::run_engine(
-        args,
-        vec![
-            "image".to_string(),
-            "inspect".to_string(),
-            "--format".to_string(),
-            "{{json .Config.Env}}".to_string(),
-            image_name.to_string(),
-        ],
-    )?;
-    if result.status_code != 0 {
-        let error = engine::stderr_or_stdout(&result);
-        if !is_missing_local_image_error(&error) {
-            return Err(error);
-        }
+    let inspect_args = vec![
+        "image".to_string(),
+        "inspect".to_string(),
+        "--format".to_string(),
+        "{{json .Config.Env}}".to_string(),
+        image_name.to_string(),
+    ];
+    let mut result = engine::run_engine(args, inspect_args.clone())?;
+    if result.status_code != 0 && is_missing_local_image_error(&engine::stderr_or_stdout(&result)) {
         let pull = engine::run_engine(args, vec!["pull".to_string(), image_name.to_string()])?;
         if pull.status_code != 0 {
             return Err(engine::stderr_or_stdout(&pull));
         }
-        result = engine::run_engine(
-            args,
-            vec![
-                "image".to_string(),
-                "inspect".to_string(),
-                "--format".to_string(),
-                "{{json .Config.Env}}".to_string(),
-                image_name.to_string(),
-            ],
-        )?;
-        if result.status_code != 0 {
-            return Err(engine::stderr_or_stdout(&result));
-        }
+        result = engine::run_engine(args, inspect_args)?;
+    }
+    if result.status_code != 0 {
+        return if inspect_image_with_missing_config(args, image_name).is_some() {
+            Ok(HashMap::new())
+        } else {
+            Err(engine::stderr_or_stdout(&result))
+        };
     }
     let entries: Option<Vec<String>> = serde_json::from_str(result.stdout.trim())
         .map_err(|error| format!("Failed to parse environment from image {image_name}: {error}"))?;
@@ -345,16 +335,20 @@ pub(crate) fn should_add_gpu_capability(
 fn detect_gpu_support(args: &[String]) -> Result<bool, String> {
     let result = engine::run_engine(
         args,
-        vec![
-            "info".to_string(),
-            "-f".to_string(),
-            "{{.Runtimes.nvidia}}".to_string(),
-        ],
-    )?;
-    if result.status_code != 0 {
-        return Ok(false);
-    }
-    Ok(result.stdout.contains("nvidia-container-runtime"))
+        vec!["info".into(), "-f".into(), "{{.Runtimes.nvidia}}".into()],
+    );
+    let error = match result {
+        Ok(result) if result.status_code == 0 => {
+            return Ok(result.stdout.contains("nvidia-container-runtime"));
+        }
+        Ok(result) => engine::stderr_or_stdout(&result),
+        Err(error) => error,
+    };
+    eprintln!(
+        "Could not detect GPU support: {}. Use '--gpu-availability all' to enable GPU support.",
+        error.trim_end_matches('.')
+    );
+    Ok(false)
 }
 
 #[cfg(test)]
@@ -679,6 +673,28 @@ esac
         assert!(contains_environment_reference("$HOME"));
         assert!(contains_environment_reference("${PATH}"));
         assert!(!contains_environment_reference("cost-$5"));
+    }
+
+    #[test]
+    fn inspect_image_environment_accepts_missing_image_config() {
+        let root = unique_temp_dir("devcontainer-missing-image-config");
+        fs::create_dir_all(&root).expect("root dir");
+        let engine = root.join("engine");
+        write_executable_script(
+            &engine,
+            r#"#!/bin/sh
+case "$*" in
+  'inspect --type image example/image') printf '[{"Os":"linux","Architecture":"arm64","Config":null}]\n' ;;
+  'image inspect --format '* ) echo 'nil pointer evaluating Config.Env' >&2; exit 1 ;;
+  *) exit 2 ;;
+esac
+"#,
+        );
+        assert!(
+            inspect_image_environment(&engine_args(&engine), "example/image")
+                .expect("missing image config should be empty")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -1229,15 +1245,14 @@ esac
                 .expect("status failure should disable gpu")
         );
 
-        let missing_error = should_add_gpu_capability(
+        assert!(!should_add_gpu_capability(
             &gpu_config,
             &[
                 "--docker-path".to_string(),
                 "/path/that/does/not/exist".to_string(),
             ],
         )
-        .expect_err("spawn failure should propagate");
-        assert!(missing_error.contains("Container engine executable not found"));
+        .expect("spawn failure should disable GPU"));
         let _ = fs::remove_dir_all(root);
     }
 

@@ -1,6 +1,7 @@
 //! Smoke tests for Dockerfile-based native runtime builds.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 
 use crate::support::runtime_harness::{write_devcontainer_config, RuntimeHarness};
 
@@ -238,5 +239,65 @@ fn up_honors_build_no_cache() {
     assert!(invocations.contains("--no-cache"));
     if cfg!(target_os = "linux") {
         assert!(invocations.contains("image inspect --format"));
+    }
+}
+
+#[test]
+fn build_omits_cache_images_for_wslc_only() {
+    let harness = RuntimeHarness::new();
+    let workspace = harness.workspace();
+    fs::create_dir_all(workspace.join(".devcontainer")).expect("config directory");
+    fs::write(workspace.join(".devcontainer/Dockerfile"), "FROM scratch\n").expect("Dockerfile");
+    let engine = workspace.join("engine-wrapper");
+    for (banner, should_forward, cache_from) in [
+        (
+            "wslc 1.0",
+            false,
+            serde_json::json!("configured/cache:latest"),
+        ),
+        (
+            "Docker 29.0",
+            true,
+            serde_json::json!(["configured/cache:latest"]),
+        ),
+    ] {
+        let config =
+            serde_json::json!({"build":{"dockerfile":"Dockerfile","cacheFrom":cache_from}});
+        write_devcontainer_config(&workspace, &config.to_string());
+        fs::write(
+            &engine,
+            format!(
+                "#!/bin/sh\nif [ \"$1\" = -v ]; then echo '{banner}'; exit 0; fi\nexec '{}' \"$@\"\n",
+                harness.fake_podman.display()
+            ),
+        ).expect("engine wrapper");
+        fs::set_permissions(&engine, fs::Permissions::from_mode(0o755)).expect("mode");
+        let output = harness.run(
+            &[
+                "build",
+                "--docker-path",
+                engine.to_str().expect("engine path"),
+                "--workspace-folder",
+                workspace.to_str().expect("workspace path"),
+                "--cache-from",
+                "cli/cache:latest",
+            ],
+            &[],
+        );
+        assert!(output.status.success(), "{output:?}");
+        let invocations = harness.read_engine_argv();
+        let build = invocations.last().expect("engine build");
+        for image in ["cli/cache:latest", "configured/cache:latest"] {
+            assert_eq!(
+                build.windows(2).any(|pair| pair == ["--cache-from", image]),
+                should_forward,
+                "{build:?}"
+            );
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            stderr.contains("WSL containers do not support --cache-from"),
+            !should_forward
+        );
     }
 }

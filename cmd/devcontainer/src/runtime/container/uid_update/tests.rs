@@ -839,6 +839,10 @@ case "$COMMAND" in
         ;;
     esac
     ;;
+  inspect)
+    cat "$ROOT/raw-image-inspect.stdout"
+    exit 0
+    ;;
   pull)
     touch "$ROOT/pulled"
     if [ -f "$ROOT/pull.stdout" ]; then
@@ -999,6 +1003,48 @@ fn feature_image_user_defaults_empty_user_to_root() {
         inspect_image_user(&fixture.args(), "example/base").expect("default user"),
         "root"
     );
+}
+
+#[test]
+fn missing_image_config_defaults_user_and_keeps_platform() {
+    let fixture = FakeEngineFixture::new();
+    fixture.write("image-inspect.exit", "1\n");
+    fixture.write(
+        "image-inspect.stderr",
+        "nil pointer evaluating Config.User\n",
+    );
+    for (json, expected) in [
+        (
+            r#"[{"Os":"linux","Architecture":"arm","Variant":"v7"}]"#,
+            Some("linux/arm/v7"),
+        ),
+        (
+            r#"[{"Os":"linux","Architecture":"arm64","Config":null}]"#,
+            Some("linux/arm64"),
+        ),
+        (r#"[{"Architecture":"arm64","Config":null}]"#, None),
+    ] {
+        fixture.write("raw-image-inspect.stdout", json);
+        let args = fixture.args();
+        assert_eq!(
+            inspect_image_user(&args, "example/base").expect("image user"),
+            "root"
+        );
+        let details = inspect_image_details_for_uid_update_once(&args, "example/base")
+            .expect("inspect")
+            .expect("image details");
+        assert_eq!(details.user, "root");
+        assert_eq!(details.platform.as_deref(), expected);
+    }
+    for json in [
+        r#"[{"Config":{"User":"custom"}}]"#,
+        "[]",
+        "[null]",
+        "invalid JSON",
+    ] {
+        fixture.write("raw-image-inspect.stdout", json);
+        assert!(inspect_image_user(&fixture.args(), "example/base").is_err());
+    }
 }
 
 #[test]

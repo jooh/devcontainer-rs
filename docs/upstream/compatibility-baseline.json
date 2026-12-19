@@ -1,5 +1,5 @@
 {
   "submodulePath": "upstream",
-  "pinnedCommit": "38106be70f3ae96eb8632ef2f0568e927b454d19",
-  "compatibilityContract": "This repository targets upstream/ at commit 38106be70f3ae96eb8632ef2f0568e927b454d19."
+  "pinnedCommit": "2e62051db877ec9fb151f836e25fa685c0283c29",
+  "compatibilityContract": "This repository targets upstream/ at tagged release v0.93.0 (2e62051db877ec9fb151f836e25fa685c0283c29)."
 }
