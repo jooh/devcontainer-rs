@@ -716,7 +716,7 @@ fn metadata_override_file_does_not_mount_workspace_by_default() {
 }
 
 #[test]
-fn metadata_override_file_reports_missing_service_and_gpu_detection_errors() {
+fn metadata_override_file_rejects_missing_service_and_tolerates_failed_gpu_probe() {
     let root = unique_temp_dir("devcontainer-compose-test");
     fs::create_dir_all(&root).expect("workspace root");
     let missing_service = resolved_config(
@@ -742,7 +742,7 @@ fn metadata_override_file_reports_missing_service_and_gpu_detection_errors() {
         }),
     );
     let missing_engine = root.join("missing-engine");
-    let error = compose_metadata_override_file(
+    let override_file = compose_metadata_override_file(
         &gpu_config,
         &[
             "--docker-path".to_string(),
@@ -751,8 +751,11 @@ fn metadata_override_file_reports_missing_service_and_gpu_detection_errors() {
         "/workspace",
         None,
     )
-    .expect_err("gpu detection should fail");
-    assert!(error.contains("missing-engine"), "{error}");
+    .expect("GPU detection failure is non-fatal")
+    .expect("override file");
+    let contents = fs::read_to_string(&override_file).expect("override contents");
+    assert!(!contents.contains("capabilities: [gpu]"));
+    let _ = fs::remove_file(override_file);
 
     let _ = fs::remove_dir_all(root);
 }
@@ -1254,7 +1257,7 @@ fn metadata_override_file_appends_cli_mounts_after_config_mounts() {
         &resolved,
         &[
             "--mount".to_string(),
-            "type=bind,source=/tmp/cli-src,target=/tmp/cli-dst,readonly".to_string(),
+            r#"type=bind,"Source=/tmp/cli,src","Target=/tmp/cli,dst",ReadOnly=T"#.to_string(),
             "--mount".to_string(),
             "type=volume,source=cli-cache,target=/cli-cache".to_string(),
         ],
@@ -1267,8 +1270,8 @@ fn metadata_override_file_appends_cli_mounts_after_config_mounts() {
 
     assert!(override_content.contains("source: '/tmp/config-src'"));
     assert!(override_content.contains("target: '/tmp/config-dst'"));
-    assert!(override_content.contains("source: '/tmp/cli-src'"));
-    assert!(override_content.contains("target: '/tmp/cli-dst'"));
+    assert!(override_content.contains("source: '/tmp/cli,src'"));
+    assert!(override_content.contains("target: '/tmp/cli,dst'"));
     assert!(override_content.contains("read_only: true"));
     assert!(override_content.contains("source: 'cli-cache'"));
     assert!(override_content.contains("target: '/cli-cache'"));
@@ -1277,7 +1280,7 @@ fn metadata_override_file_appends_cli_mounts_after_config_mounts() {
         .find("source: '/tmp/config-src'")
         .expect("config mount");
     let cli_position = override_content
-        .find("source: '/tmp/cli-src'")
+        .find("source: '/tmp/cli,src'")
         .expect("cli mount");
     assert!(
         config_position < cli_position,

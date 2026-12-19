@@ -5,14 +5,24 @@ use serde_json::{Map, Value};
 use crate::commands::common;
 
 pub(crate) fn mount_option_target(mount: &str) -> Option<String> {
-    split_mount_options(mount).into_iter().find_map(|option| {
-        for key in ["target", "destination", "dst"] {
-            if let Some(value) = option.strip_prefix(&format!("{key}=")) {
-                return Some(value.trim_matches('"').to_string());
-            }
-        }
-        None
-    })
+    split_mount_options(mount)
+        .into_iter()
+        .filter_map(|option| {
+            let quoted = decode_quoted_mount_field(&option).ok()?;
+            let (key, value) = quoted.as_deref().unwrap_or(&option).split_once('=')?;
+            matches!(
+                key.to_ascii_lowercase().as_str(),
+                "target" | "destination" | "dst"
+            )
+            .then(|| {
+                if quoted.is_some() {
+                    value.to_string()
+                } else {
+                    value.trim_matches('"').to_string()
+                }
+            })
+        })
+        .next_back()
 }
 
 pub(crate) fn split_mount_options(mount: &str) -> Vec<String> {
@@ -70,37 +80,37 @@ fn mount_to_wslc_volume_arg(mount: &str) -> Result<String, String> {
         if option.is_empty() {
             return Err(wslc_mount_error(mount, "contains an empty option"));
         }
-        match option.as_str() {
-            "readonly" | "ro" => {
-                set_wslc_mount_bool(&mut read_only, true, mount, &option)?;
-                continue;
+        let quoted = decode_quoted_mount_field(&option)
+            .map_err(|()| wslc_mount_error(mount, "contains malformed CSV quotes"))?;
+        let option = quoted.as_deref().unwrap_or(&option);
+        let (key, raw_value) = option
+            .split_once('=')
+            .map_or((option, None), |(key, value)| (key, Some(value)));
+        let key = key.to_ascii_lowercase();
+        let key = key.as_str();
+        let Some(raw_value) = raw_value else {
+            match key {
+                "readonly" | "ro" => read_only = Some(true),
+                "volume-nocopy" | "nocopy" => set_wslc_mount_bool(&mut no_copy, true, mount, key)?,
+                _ => {
+                    return Err(wslc_mount_error(
+                        mount,
+                        &format!("option {option:?} is not supported by -v"),
+                    ))
+                }
             }
-            "volume-nocopy" | "nocopy" => {
-                set_wslc_mount_bool(&mut no_copy, true, mount, &option)?;
-                continue;
-            }
-            _ => {}
-        }
-
-        let Some((key, raw_value)) = option.split_once('=') else {
-            return Err(wslc_mount_error(
-                mount,
-                &format!("option {option:?} is not supported by -v"),
-            ));
+            continue;
         };
-        let value = wslc_mount_option_value(mount, key, raw_value)?;
+        let value = if quoted.is_some() && !raw_value.is_empty() {
+            raw_value.to_string()
+        } else {
+            wslc_mount_option_value(mount, key, raw_value)?
+        };
         match key {
             "type" => set_wslc_mount_field(&mut mount_type, value, mount, key)?,
-            "source" | "src" => set_wslc_mount_field(&mut source, value, mount, key)?,
-            "target" | "destination" | "dst" => {
-                set_wslc_mount_field(&mut target, value, mount, key)?;
-            }
-            "readonly" | "ro" => set_wslc_mount_bool(
-                &mut read_only,
-                wslc_mount_bool_value(mount, key, &value)?,
-                mount,
-                key,
-            )?,
+            "source" | "src" => source = Some(value),
+            "target" | "destination" | "dst" => target = Some(value),
+            "readonly" | "ro" => read_only = Some(wslc_mount_bool_value(mount, key, &value)?),
             "consistency" => {
                 if !matches!(value.as_str(), "consistent" | "cached" | "delegated") {
                     return Err(wslc_mount_error(
@@ -188,7 +198,11 @@ fn mount_to_wslc_volume_arg(mount: &str) -> Result<String, String> {
 
     let mut volume_options = Vec::new();
     if read_only.unwrap_or(false) {
-        volume_options.push("ro".to_string());
+        if source.is_some() {
+            volume_options.push("ro".to_string());
+        } else {
+            eprintln!("Mounting writable, WSL containers do not support read-only mounts without a source: {mount}");
+        }
     }
     if let Some(consistency) = consistency {
         volume_options.push(consistency);
@@ -247,6 +261,34 @@ fn set_wslc_mount_bool(
     }
 }
 
+pub(super) fn encode_mount_field(key: &str, value: &str) -> String {
+    if value.contains([',', '"', '\n', '\r']) {
+        format!("\"{key}={}\"", value.replace('"', "\"\""))
+    } else {
+        format!("{key}={value}")
+    }
+}
+
+pub(super) fn decode_quoted_mount_field(field: &str) -> Result<Option<String>, ()> {
+    let Some(quoted) = field.strip_prefix('"') else {
+        return Ok(None);
+    };
+    let mut decoded = String::new();
+    let mut characters = quoted.chars();
+    while let Some(character) = characters.next() {
+        if character == '"' {
+            match characters.next() {
+                Some('"') => decoded.push('"'),
+                None => return Ok(Some(decoded)),
+                _ => return Err(()),
+            }
+        } else {
+            decoded.push(character);
+        }
+    }
+    Err(())
+}
+
 fn wslc_mount_option_value(mount: &str, key: &str, raw_value: &str) -> Result<String, String> {
     let value = raw_value.trim();
     let starts_quoted = value.starts_with('"');
@@ -271,15 +313,17 @@ fn wslc_mount_option_value(mount: &str, key: &str, raw_value: &str) -> Result<St
     Ok(value.to_string())
 }
 
-fn wslc_mount_bool_value(mount: &str, key: &str, value: &str) -> Result<bool, String> {
+pub(super) fn parse_mount_bool(value: &str) -> Option<bool> {
     match value {
-        "true" => Ok(true),
-        "false" => Ok(false),
-        _ => Err(wslc_mount_error(
-            mount,
-            &format!("option {key:?} requires true or false"),
-        )),
+        "1" | "t" | "T" | "true" | "TRUE" | "True" => Some(true),
+        "0" | "f" | "F" | "false" | "FALSE" | "False" => Some(false),
+        _ => None,
     }
+}
+
+fn wslc_mount_bool_value(mount: &str, key: &str, value: &str) -> Result<bool, String> {
+    parse_mount_bool(value)
+        .ok_or_else(|| wslc_mount_error(mount, &format!("option {key:?} requires true or false")))
 }
 
 fn is_absolute_bind_source(source: &str) -> bool {
@@ -316,14 +360,14 @@ fn wslc_mount_error(mount: &str, reason: &str) -> String {
 fn mount_object_to_engine_arg(entries: &Map<String, Value>) -> Option<String> {
     let mut options = Vec::new();
     if let Some(value) = entries.get("type").and_then(mount_option_value) {
-        options.push(format!("type={value}"));
+        options.push(encode_mount_field("type", &value));
     }
     if let Some(value) = entries
         .get("source")
         .or_else(|| entries.get("src"))
         .and_then(mount_option_value)
     {
-        options.push(format!("source={value}"));
+        options.push(encode_mount_field("source", &value));
     }
     if let Some(value) = entries
         .get("target")
@@ -331,7 +375,7 @@ fn mount_object_to_engine_arg(entries: &Map<String, Value>) -> Option<String> {
         .or_else(|| entries.get("dst"))
         .and_then(mount_option_value)
     {
-        options.push(format!("target={value}"));
+        options.push(encode_mount_field("target", &value));
     }
     if entries
         .get("readonly")
@@ -349,7 +393,7 @@ fn mount_object_to_engine_arg(entries: &Map<String, Value>) -> Option<String> {
             continue;
         }
         if let Some(value) = mount_option_value(value) {
-            options.push(format!("{key}={value}"));
+            options.push(encode_mount_field(key, &value));
         }
     }
     if options.is_empty() {
@@ -380,25 +424,36 @@ pub(crate) fn validate_cli_mount_value(mount: &str) -> Result<(), String> {
     let mut has_target = false;
 
     for option in split_mount_options(mount) {
-        if matches!(option.as_str(), "readonly" | "ro") {
-            continue;
-        }
-
-        let Some((key, value)) = option.split_once('=') else {
-            return Err(invalid_cli_mount_error(mount));
-        };
-        let value = value.trim_matches('"');
-        if key == "type" {
-            if matches!(value, "bind" | "volume") {
-                has_mount_type = true;
-                is_volume_mount = value == "volume";
+        let quoted =
+            decode_quoted_mount_field(&option).map_err(|()| invalid_cli_mount_error(mount))?;
+        let option = quoted.as_deref().unwrap_or(&option);
+        let (key, value) = option
+            .split_once('=')
+            .map_or((option, None), |(key, value)| (key, Some(value)));
+        let key = key.to_ascii_lowercase();
+        let value = value.map(|value| {
+            if quoted.is_some() {
+                value
             } else {
+                value.trim_matches('"')
+            }
+        });
+        if matches!(key.as_str(), "readonly" | "ro") {
+            if value.is_some_and(|value| parse_mount_bool(value).is_none()) {
                 return Err(invalid_cli_mount_error(mount));
             }
-        } else if matches!(key, "source" | "src") && !value.is_empty() {
-            has_source = true;
-        } else if matches!(key, "target" | "destination" | "dst") && !value.is_empty() {
-            has_target = true;
+            continue;
+        }
+        let value = value.ok_or_else(|| invalid_cli_mount_error(mount))?;
+        match key.as_str() {
+            "type" if matches!(value, "bind" | "volume") => {
+                has_mount_type = true;
+                is_volume_mount = value == "volume";
+            }
+            "type" => return Err(invalid_cli_mount_error(mount)),
+            "source" | "src" => has_source = !value.is_empty(),
+            "target" | "destination" | "dst" => has_target = !value.is_empty(),
+            _ => {}
         }
     }
 
@@ -507,6 +562,27 @@ mod tests {
     }
 
     #[test]
+    fn wslc_mount_arguments_support_docker_csv_and_last_alias_wins() {
+        let mount = r#"type=bind,SRC=/old,"SOURCE=/src,with ""quotes""",dst=/old,"Destination=/dst",ro=F,ReadOnly=T"#;
+        validate_cli_mount_value(mount).expect("Docker mount");
+        assert_eq!(mount_option_target(mount).as_deref(), Some("/dst"));
+        assert_eq!(
+            mount_args_for_engine(mount, true),
+            Ok(vec!["-v".into(), "/src,with \"quotes\":/dst:ro".into()])
+        );
+        for malformed in [
+            r#"type=bind,"source=/src,with,commas"extra,target=/dst"#,
+            r#"type=bind,source=/src,target=/dst,"readonly"#,
+        ] {
+            assert!(mount_args_for_engine(malformed, true).is_err());
+        }
+        assert!(validate_cli_mount_value("type=volume,target=/dst,readonly=maybe").is_err());
+        assert!(
+            validate_cli_mount_value(r#"type=volume,target=/dst,"readonly=""true""""#).is_err()
+        );
+    }
+
+    #[test]
     fn wslc_mount_arguments_keep_read_write_defaults_and_anonymous_volumes() {
         assert_eq!(
             mount_args_for_engine("type=bind,source=C:\\src,target=/dst,readonly=false", true,),
@@ -514,11 +590,11 @@ mod tests {
         );
         assert_eq!(
             mount_args_for_engine("type=volume,target=/cache,readonly", true),
-            Ok(vec!["-v".to_string(), "/cache:ro".to_string()])
+            Ok(vec!["-v".to_string(), "/cache".to_string()])
         );
         assert_eq!(
             mount_args_for_engine(
-                "type=volume,source=cache,target=/cache,ro=true,nocopy=false",
+                "type=volume,source=cache,target=/cache,ro=true,nocopy=false,volume-nocopy=false",
                 true,
             ),
             Ok(vec!["-v".to_string(), "cache:/cache:ro".to_string()])
@@ -582,10 +658,6 @@ mod tests {
             (
                 "type=bind,type=volume,source=/src,target=/dst",
                 "conflicting values were provided for \"type\"",
-            ),
-            (
-                "type=volume,target=/dst,readonly,readonly=false",
-                "conflicting values were provided for \"readonly\"",
             ),
             (
                 "type=volume,target=/dst,volume-nocopy,nocopy=false",

@@ -12,6 +12,7 @@ use crate::commands::common;
 use super::super::compose;
 use super::super::context::ResolvedConfig;
 use super::super::engine;
+use super::super::image::inspect_image_with_missing_config;
 use super::super::paths::unique_temp_path;
 
 const UID_UPDATE_IMAGE_INSPECT_FORMAT: &str =
@@ -253,7 +254,11 @@ pub(crate) fn inspect_image_user(args: &[String], image_name: &str) -> Result<St
         result = engine::run_engine(args, inspect_args)?;
     }
     if result.status_code != 0 {
-        return Err(engine::stderr_or_stdout(&result));
+        return if inspect_image_with_missing_config(args, image_name).is_some() {
+            Ok("root".to_string())
+        } else {
+            Err(engine::stderr_or_stdout(&result))
+        };
     }
     Ok(result
         .stdout
@@ -302,7 +307,7 @@ fn inspect_image_details_for_uid_update_once(
         if is_missing_local_image_inspect_error(&error) {
             return Ok(None);
         }
-        return Err(error);
+        return inspect_missing_config_uid_details(args, image_name, error);
     }
 
     parse_image_inspect_details(&result.stdout)
@@ -327,9 +332,33 @@ fn inspect_image_details_without_variant(
         if is_missing_local_image_inspect_error(&error) {
             return Ok(None);
         }
-        return Err(error);
+        return inspect_missing_config_uid_details(args, image_name, error);
     }
     parse_image_inspect_details(&result.stdout)
+}
+
+fn inspect_missing_config_uid_details(
+    args: &[String],
+    image_name: &str,
+    error: String,
+) -> Result<Option<ImageInspectDetails>, String> {
+    let image = inspect_image_with_missing_config(args, image_name).ok_or(error)?;
+    let platform = image["Os"]
+        .as_str()
+        .zip(image["Architecture"].as_str())
+        .map(|(os, architecture)| {
+            match image["Variant"]
+                .as_str()
+                .filter(|variant| !variant.is_empty())
+            {
+                Some(variant) => format!("{os}/{architecture}/{variant}"),
+                None => format!("{os}/{architecture}"),
+            }
+        });
+    Ok(Some(ImageInspectDetails {
+        user: "root".to_string(),
+        platform,
+    }))
 }
 
 fn parse_image_inspect_details(stdout: &str) -> Result<Option<ImageInspectDetails>, String> {

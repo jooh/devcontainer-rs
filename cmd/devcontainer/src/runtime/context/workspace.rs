@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::commands::common;
 use crate::runtime::compose;
+use crate::runtime::mounts::encode_mount_field;
 
 use super::{DerivedWorkspaceMount, ResolvedConfig};
 
@@ -198,23 +199,22 @@ fn default_workspace_mount(
     args: &[String],
 ) -> String {
     let derived = derived_workspace_mount(workspace_folder, args).expect("derived workspace mount");
-    if configuration
+    let target = if configuration
         .get("workspaceFolder")
         .and_then(Value::as_str)
         .is_some()
     {
-        let mut mount = format!(
-            "type=bind,source={},target={remote_workspace_folder}",
-            derived.host_mount_folder.display()
-        );
-        append_workspace_mount_consistency(&mut mount, args);
-        return mount;
-    }
-    let mut mount = format!(
-        "type=bind,source={},target={}",
-        derived.host_mount_folder.display(),
-        derived.container_mount_folder
-    );
+        remote_workspace_folder
+    } else {
+        &derived.container_mount_folder
+    };
+    workspace_bind_mount(&derived.host_mount_folder, target, args)
+}
+
+fn workspace_bind_mount(source: &Path, target: &str, args: &[String]) -> String {
+    let source_field = encode_mount_field("source", &source.to_string_lossy());
+    let target_field = encode_mount_field("target", target);
+    let mut mount = format!("type=bind,{source_field},{target_field}");
     append_workspace_mount_consistency(&mut mount, args);
     mount
 }
@@ -237,11 +237,11 @@ fn git_worktree_common_dir_mount(
     };
     let container_git_common_dir =
         join_container_path("/workspaces", &worktree_mount.relative_git_common_dir);
-    let mut additional_mount = format!(
-        "type=bind,source={},target={container_git_common_dir}",
-        worktree_mount.git_common_dir.display(),
+    let additional_mount = workspace_bind_mount(
+        &worktree_mount.git_common_dir,
+        &container_git_common_dir,
+        args,
     );
-    append_workspace_mount_consistency(&mut additional_mount, args);
 
     Some((container_mount_folder, additional_mount))
 }
@@ -263,11 +263,11 @@ fn git_worktree_common_dir_mount_for_workspace_target(
         &container_common_dir_base,
         &worktree_mount.relative_git_common_dir,
     );
-    let mut additional_mount = format!(
-        "type=bind,source={},target={container_git_common_dir}",
-        worktree_mount.git_common_dir.display(),
+    let additional_mount = workspace_bind_mount(
+        &worktree_mount.git_common_dir,
+        &container_git_common_dir,
+        args,
     );
-    append_workspace_mount_consistency(&mut additional_mount, args);
 
     Some(additional_mount)
 }

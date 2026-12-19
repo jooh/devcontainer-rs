@@ -1,6 +1,6 @@
 # Native Compatibility Dashboard
 
-- Pinned upstream commit: `38106be70f3ae96eb8632ef2f0568e927b454d19`
+- Pinned upstream commit: `2e62051db877ec9fb151f836e25fa685c0283c29`
 - Pinned spec commit: `c95ffeed1d059abfe9ffbe79762dc2fa4e7c2421`
 - Command matrix source: `docs/upstream/command-matrix.json`
 - Native parity inventory: `docs/upstream/parity-inventory.md`

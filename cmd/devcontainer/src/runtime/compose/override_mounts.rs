@@ -3,8 +3,9 @@
 use serde_json::{Map, Number, Value};
 
 use crate::runtime::context::ResolvedConfig;
-use crate::runtime::mounts::cli_mount_values;
-use crate::runtime::mounts::split_mount_options;
+use crate::runtime::mounts::{
+    cli_mount_values, decode_quoted_mount_field, parse_mount_bool, split_mount_options,
+};
 
 pub(super) struct ComposeNamedVolume {
     pub(super) name: String,
@@ -148,47 +149,59 @@ fn compose_mount_definition_from_str(mount: &str) -> Option<ComposeMountDefiniti
     let mut fields = Map::new();
     fields.insert("type".to_string(), Value::String("bind".to_string()));
     for option in split_mount_options(mount) {
-        if option == "readonly" || option == "ro" {
-            fields.insert("read_only".to_string(), Value::Bool(true));
+        let quoted = decode_quoted_mount_field(&option).ok()?;
+        let option = quoted.as_deref().unwrap_or(&option);
+        let (key, value) = option
+            .split_once('=')
+            .map_or((option, None), |(key, value)| (key, Some(value)));
+        let normalized_key = key.to_ascii_lowercase();
+        let value = value.map(|value| {
+            if quoted.is_some() {
+                value
+            } else {
+                value.trim_matches('"')
+            }
+        });
+        if matches!(normalized_key.as_str(), "readonly" | "ro") {
+            let read_only = match value {
+                Some(value) => parse_mount_bool(value)?,
+                None => true,
+            };
+            fields.insert("read_only".to_string(), Value::Bool(read_only));
             continue;
         }
-        if let Some(value) = option.strip_prefix("type=") {
-            fields.insert(
-                "type".to_string(),
-                Value::String(value.trim_matches('"').to_string()),
-            );
-        } else if let Some(value) = option
-            .strip_prefix("source=")
-            .or_else(|| option.strip_prefix("src="))
-        {
-            fields.insert(
-                "source".to_string(),
-                Value::String(value.trim_matches('"').to_string()),
-            );
-        } else if let Some(value) = option
-            .strip_prefix("target=")
-            .or_else(|| option.strip_prefix("destination="))
-            .or_else(|| option.strip_prefix("dst="))
-        {
-            fields.insert(
-                "target".to_string(),
-                Value::String(value.trim_matches('"').to_string()),
-            );
-        } else if let Some(value) = option.strip_prefix("external=") {
-            if let Some(external) = parse_mount_option_scalar(value).as_bool() {
+        let Some(value) = value else { continue };
+        match normalized_key.as_str() {
+            "type" | "source" | "src" | "target" | "destination" | "dst" => {
+                let key = match normalized_key.as_str() {
+                    "type" => "type",
+                    "source" | "src" => "source",
+                    _ => "target",
+                };
+                fields.insert(key.to_string(), Value::String(value.to_string()));
+            }
+            "external" => {
+                if let Some(external) = parse_mount_option_scalar(value).as_bool() {
+                    insert_nested_mount_value(
+                        &mut fields,
+                        &["volume"],
+                        "external",
+                        Value::Bool(external),
+                    );
+                }
+            }
+            _ => {
+                let path = mount_option_key_path(key);
+                let (leaf, parents) = path
+                    .split_last()
+                    .expect("mount option keys always contain a leaf");
                 insert_nested_mount_value(
                     &mut fields,
-                    &["volume"],
-                    "external",
-                    Value::Bool(external),
+                    parents,
+                    leaf,
+                    parse_mount_option_scalar(value),
                 );
             }
-        } else if let Some((key, value)) = option.split_once('=') {
-            let path = mount_option_key_path(key);
-            let (leaf, parents) = path
-                .split_last()
-                .expect("mount option keys always contain a leaf");
-            insert_nested_mount_value(&mut fields, parents, leaf, parse_mount_option_scalar(value));
         }
     }
 

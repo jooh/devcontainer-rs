@@ -157,7 +157,7 @@ function runUpstreamHelp(args) {
 		'node',
 		[
 			'-r',
-			'ts-node/register/transpile-only',
+			path.join(repositoryRoot, 'upstream', 'build', 'ts-register.js'),
 			upstreamCliPath,
 			...args,
 			'--help',
@@ -165,10 +165,6 @@ function runUpstreamHelp(args) {
 		{
 			cwd: repositoryRoot,
 			encoding: 'utf8',
-			env: {
-				...process.env,
-				TS_NODE_COMPILER_OPTIONS: '{"moduleResolution":"NodeNext"}',
-			},
 			stdio: ['ignore', 'pipe', 'pipe'],
 		},
 	);

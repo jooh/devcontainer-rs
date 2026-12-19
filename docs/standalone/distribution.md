@@ -22,7 +22,7 @@ Pull requests exercise representative Linux x64 GNU and macOS arm64 packages thr
 
 ## npm install flow
 
-The npm wrappers ship JavaScript launchers only. They resolve the correct prebuilt native package for the host OS, CPU, and Linux libc at install/run time without downloading binaries after installation.
+The npm wrappers ship JavaScript launchers plus the pinned upstream Docker CLI type declarations and their license. The declarations support type-only imports from `dist/spec-shutdown/dockerCLITypes.js`; they describe the upstream baseline rather than native extensions. The launchers resolve the correct prebuilt native package for the host OS, CPU, and Linux libc at install/run time without downloading binaries after installation.
 
 ```bash
 npx devcontainer-rs --version
@@ -71,8 +71,10 @@ Homebrew maps the backing repository `jooh/homebrew-tap` to the tap shorthand `j
 - `scripts/standalone/smoke.sh <binary>` runs the repo-owned smoke commands from temporary working, home, and temp directories rather than the checkout.
 - `scripts/standalone/archive-smoke.sh <archive>` extracts a cargo-dist archive, requires exactly one packaged `devcontainer` executable, and runs the standalone smoke against it.
 - `~/.cargo/bin/dist build --artifacts=local --target <triple> --allow-dirty` builds the cargo-dist archive into `target/distrib/`.
-- `node build/prepare-npm-packages.js --artifacts-dir target/distrib --output-dir dist/npm` stages the publishable npm wrapper/native packages from dist outputs.
-- `make npm-package-smoke` verifies the wrapper/native tarballs with local `npm pack` installs and command execution.
+- `git submodule update --init --recursive` initializes the canonical upstream sources needed by npm package preparation.
+- `node build/prepare-npm-packages.js --artifacts-dir target/distrib --output-dir dist/npm` stages the publishable npm wrapper/native packages from dist outputs and the upstream declarations/license from the submodule.
+- `npm install --prefix upstream --ignore-scripts --package-lock=false` installs upstream TypeScript tooling for the package checks.
+- `make npm-package-smoke` verifies the wrapper/native tarballs with local `npm pack` installs, command execution and positive/negative type-only consumers of both entry packages.
 - `make pypi-wheel-smoke` builds a local wheel with `uv`, installs it into an isolated environment, verifies its package-metadata version, and runs the standalone smoke against the installed `devcontainer` executable. `scripts/standalone/pypi-wheel-smoke.sh <wheel>` performs the install-and-smoke phase for an existing wheel without reading repository metadata.
 - `make homebrew-distribution-check` verifies that this repository delegates formula publishing to the tap. The tap-owned formula renderer and workflow checks live under `tap/`.
 
