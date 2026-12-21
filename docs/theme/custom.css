@@ -3,48 +3,53 @@
     --sidebar-target-width: 250px;
     --mono-font: var(--site-mono-font);
 }
-.light {
+#mdbook-theme-toggle,
+#mdbook-theme-list {
+    display: none !important;
+}
+.light,
+.coal {
     --bg: var(--site-bg);
     --fg: var(--site-text);
     --sidebar-bg: var(--site-nav-bg);
     --sidebar-fg: var(--site-nav-text);
     --sidebar-active: var(--site-heading);
-    --sidebar-header-border-color: #cccccc;
+    --sidebar-header-border-color: var(--site-border-strong);
     --links: var(--site-link);
-    --inline-code-color: #c7254e;
+    --inline-code-color: var(--site-inline-code-text);
     --quote-bg: var(--site-code-bg);
     --quote-border: var(--site-border);
     --table-border-color: var(--site-border);
-    --table-header-bg: var(--site-nav-bg);
-    --table-alternate-bg: #fafafa;
-}
-.coal, .navy, .ayu, .rust {
-    --site-bg: var(--bg);
-    --site-text: var(--fg);
-    --site-heading: var(--fg);
-    --site-link: var(--links);
-    --site-nav-bg: var(--sidebar-bg);
-    --site-nav-text: var(--sidebar-fg);
-    --site-border: var(--table-border-color);
-    --site-code-bg: var(--quote-bg);
-    --site-code-text: var(--fg);
-    --site-code-border: var(--table-border-color);
+    --table-header-bg: var(--site-surface);
+    --table-alternate-bg: var(--site-surface-alt);
 }
 body {
     font-family: var(--site-font);
     font-size: 1.6rem;
-    line-height: 1.6;
+    line-height: var(--site-line-height);
 }
 .page { margin-block-start: 0; }
 #mdbook-menu-bar-hover-placeholder { height: 0; }
 .site-header { margin-inline: calc(0px - var(--page-padding)); }
-.content h1, .content h2, .content h3 {
+.content h1, .content h2, .content h3, .content h4, .content h5, .content h6,
+.content .header:link,
+.content .header:visited,
+.content .header:hover {
     color: var(--site-heading);
+}
+.content h1, .content h2, .content h3 {
     font-weight: 400;
     line-height: 1.15;
 }
 .content h1 { margin-top: 24px; font-size: 3.6rem; }
-.content h2 { margin-top: 32px; font-size: 2.8rem; }
+.content h2 { margin-top: 32px; font-size: 3.0rem; }
+.content h3 { margin-top: 24px; font-size: 2.4rem; }
+.content :not(pre) > code {
+    color: var(--site-inline-code-text);
+    background-color: var(--site-inline-code-bg);
+    border-radius: 3px;
+    padding: 0.1em 0.35em;
+}
 .content pre {
     padding: 16px 20px;
     border: 1px solid var(--site-code-border);
@@ -54,7 +59,7 @@ body {
 }
 .content pre > code { padding: 0; }
 .content pre code.language-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.content table { margin: 24px 0; font-size: 1.4rem; }
+.content table { margin: 24px 0; font-size: 1.5rem; }
 .content table th, .content table td { padding: 10px 12px; }
 .sidebar .chapter li a.active { font-weight: 700; }
 @media (max-width: 600px) {

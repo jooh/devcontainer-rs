@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, '..');
 const destination = path.join(root, 'docs/src/site-brand');
 const pinPath = path.join(root, 'docs/theme/site-brand.json');
 const sourcePath = 'content/extra/site-brand';
-const files = ['site-brand.css', 'LICENSE', ...[
+const files = ['site-brand.css', 'theme.js', 'LICENSE', ...[
     '300-normal', '400-normal', '700-normal', '400-italic',
 ].map(style => `fonts/source-sans-pro-latin-${style}.woff2`)];
 

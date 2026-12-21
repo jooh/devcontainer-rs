@@ -1,1 +1,15 @@
+<script>
+    (function () {
+        try {
+            var t = localStorage.getItem('site-theme');
+            if (t === 'light' || t === 'dark') {
+                document.documentElement.setAttribute('data-theme', t);
+                localStorage.setItem('mdbook-theme', t === 'dark' ? 'coal' : 'light');
+            } else {
+                localStorage.removeItem('mdbook-theme');
+            }
+        } catch (e) {}
+    })();
+</script>
 <link rel="stylesheet" href="{{ path_to_root }}site-brand/site-brand.css">
+<script src="{{ path_to_root }}site-brand/theme.js" defer></script>
