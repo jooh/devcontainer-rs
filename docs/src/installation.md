@@ -1,8 +1,12 @@
-# Installation
-
 **devcontainer-rs** is a native Rust implementation of the Dev Containers CLI.
 It runs your existing `devcontainer.json` configurations without a Node.js
-runtime. Choose one installation method below.
+runtime. devcontainer-rs is designed to be a drop-in replacement for the
+reference CLI, but it also extends its functionality with a few 
+quality-of-life features.
+
+# Installation
+
+Choose one installation method below.
 
 ## Homebrew
 
