@@ -106,6 +106,15 @@ fn json_value_to_env(value: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn options_without_defaults_are_omitted() {
+        let manifest = serde_json::json!({"options":{"token":{"type":"string"}}});
+        assert_eq!(
+            super::feature_options(&manifest, &serde_json::Value::Null),
+            serde_json::json!({})
+        );
+    }
+
     use serde_json::json;
 
     use crate::commands::common;

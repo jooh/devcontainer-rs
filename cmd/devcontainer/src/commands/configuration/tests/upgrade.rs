@@ -852,6 +852,37 @@ fn upgrade_missing_feature_target_leaves_config_unchanged() {
 }
 
 #[test]
+fn dry_run_updates_matching_feature_without_writing_lockfile() {
+    let root = unique_temp_dir();
+    fs::create_dir_all(&root).expect("workspace");
+    let config = root.join(".devcontainer.json");
+    let git = "ghcr.io/devcontainers/features/git";
+    fs::write(
+        &config,
+        json!({"image":"alpine","features":{"ghcr.io/devcontainers/features/git:1":{}}})
+            .to_string(),
+    )
+    .expect("config");
+    for target in ["other", git, git] {
+        run_upgrade_lockfile(&[
+            "--dry-run".into(),
+            "--workspace-folder".into(),
+            root.display().to_string(),
+            "--feature".into(),
+            target.into(),
+            "--target-version".into(),
+            "1.0.5".into(),
+        ])
+        .expect("dry run");
+        assert!(!root.join(".devcontainer-lock.json").exists());
+    }
+    assert!(fs::read_to_string(config)
+        .expect("config")
+        .contains("git:1.0.5"));
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn upgrade_feature_target_with_escaped_key_is_a_noop_update() {
     let root = unique_temp_dir();
     fs::create_dir_all(&root).expect("failed to create root");
@@ -868,7 +899,7 @@ fn upgrade_feature_target_with_escaped_key_is_a_noop_update() {
         "--target-version".to_string(),
         "2".to_string(),
         "--log-level".to_string(),
-        "trace".to_string(),
+        "error".to_string(),
     ]);
 
     assert_eq!(status, ExitCode::SUCCESS);

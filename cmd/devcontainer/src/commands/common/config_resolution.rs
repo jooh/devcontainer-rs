@@ -182,9 +182,7 @@ pub(crate) fn resolve_override_config_path(args: &[String]) -> Result<Option<Pat
     let resolved = if path.is_absolute() {
         path
     } else {
-        env::current_dir()
-            .map_err(|error| error.to_string())?
-            .join(path)
+        std::path::absolute(path).map_err(|error| error.to_string())?
     };
     if !resolved.is_file() {
         return Err(format!(

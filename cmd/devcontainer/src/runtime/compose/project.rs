@@ -10,7 +10,11 @@ pub(super) fn compose_project_name(compose_files: &[PathBuf]) -> Result<String, 
     {
         return Ok(sanitize_project_name(&value));
     }
-    if let Some(value) = compose_project_name_from_dotenv(compose_files)? {
+    let working_dir = compose_files
+        .first()
+        .and_then(|file| file.parent())
+        .ok_or_else(|| "Compose configuration must define at least one compose file".to_string())?;
+    if let Some(value) = compose_project_name_from_dotenv(working_dir)? {
         return Ok(sanitize_project_name(&value));
     }
     for compose_file in compose_files.iter().rev() {
@@ -19,10 +23,6 @@ pub(super) fn compose_project_name(compose_files: &[PathBuf]) -> Result<String, 
         }
     }
 
-    let working_dir = compose_files
-        .first()
-        .and_then(|file| file.parent())
-        .ok_or_else(|| "Compose configuration must define at least one compose file".to_string())?;
     let base = if working_dir.file_name().and_then(|value| value.to_str()) == Some(".devcontainer")
     {
         format!(
@@ -43,12 +43,8 @@ pub(super) fn compose_project_name(compose_files: &[PathBuf]) -> Result<String, 
     Ok(sanitize_project_name(&base))
 }
 
-fn compose_project_name_from_dotenv(compose_files: &[PathBuf]) -> Result<Option<String>, String> {
-    let env_file = compose_files
-        .first()
-        .and_then(|file| file.parent())
-        .ok_or_else(|| "Compose configuration must define at least one compose file".to_string())?
-        .join(".env");
+fn compose_project_name_from_dotenv(working_dir: &Path) -> Result<Option<String>, String> {
+    let env_file = working_dir.join(".env");
     let raw = match std::fs::read_to_string(env_file) {
         Ok(raw) => raw,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),

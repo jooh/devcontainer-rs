@@ -1431,7 +1431,11 @@ fi
 exit 0
 "#,
         );
-        let args = vec!["--docker-path".to_string(), engine.display().to_string()];
+        let args = vec![
+            "--no-cache".to_string(),
+            "--docker-path".to_string(),
+            engine.display().to_string(),
+        ];
 
         let error = build_feature_image(
             &args,

@@ -50,7 +50,7 @@ assert.doesNotMatch(
 );
 assert.match(
   readme,
-  /brew install jooh\/devcontainer-rs\/devcontainer-rs/,
+  /brew install jooh\/tap\/devcontainer-rs/,
   "README should document the correct Homebrew install command",
 );
 assert.match(

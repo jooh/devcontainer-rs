@@ -94,16 +94,16 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       CARGO_TOML_PATH: cmd/devcontainer/Cargo.toml
-      DIST_VERSION: 0.31.0
       DIST_ARTIFACT_DIR: target/distrib
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_target }}
+        id: rust
+        run: |
+          rustup target add ${{ matrix.rust_target }}
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Install musl linker
         if: endsWith(matrix.rust_target, '-unknown-linux-musl')
@@ -113,11 +113,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes musl-tools
 
-      - name: Install cargo-dist
-        shell: bash
-        run: |
-          set -euo pipefail
-          cargo install cargo-dist --locked --version "$DIST_VERSION"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install verified cargo-dist for the runner
+        run: python3 build/tools.py --bin-dir "$HOME/.cargo/bin" dist
 
       - name: Set Cargo version
         shell: bash
@@ -125,6 +126,9 @@ jobs:
           set -euo pipefail
           version='${{ needs.prepare.outputs.version }}'
           perl -0pi -e 's/^version\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"/version = "'"$version"'"/m' "$CARGO_TOML_PATH"
+          # The release version is calculated at runtime. Only the local package changes.
+          perl -0pi -e 's/(name = "devcontainer"\nversion = ")[^"]+/${1}'"$version"'/' cmd/devcontainer/Cargo.lock
+          cargo metadata --manifest-path "$CARGO_TOML_PATH" --locked --format-version 1 >/dev/null
 
       - name: Build dist artifacts
         shell: bash
@@ -142,9 +146,10 @@ jobs:
         with:
           command: build
           target: ${{ matrix.rust_target }}
+          rust-toolchain: ${{ steps.rust.outputs.version }}
           manylinux: 2014
           container: ${{ matrix.pypi_manylinux_container }}
-          args: --release --out dist/wheels --compatibility ${{ matrix.pypi_compatibility }}
+          args: --locked --release --out dist/wheels --compatibility ${{ matrix.pypi_compatibility }}
 
       - name: Setup uv
         if: matrix.pypi_wheel_builder == 'host'
@@ -156,7 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           uv tool run --from maturin maturin build \
-            --release \
+            --locked --release \
             --target '${{ matrix.rust_target }}' \
             --out dist/wheels \
             --compatibility '${{ matrix.pypi_compatibility }}'

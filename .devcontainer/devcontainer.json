@@ -1,10 +1,7 @@
 {
 	"name": "devcontainer-rs",
-	"build": {
-		"context": "..",
-		"dockerfile": "Containerfile"
-	},
 	"postCreateCommand": "git config --global --add safe.directory ${containerWorkspaceFolder} && git submodule update --init --recursive && COREPACK_ENABLE_PROJECT_SPEC=0 corepack yarn --cwd upstream install --frozen-lockfile --modules-folder ../node_modules",
 	"remoteUser": "dev",
-	"updateRemoteUserUID": true
+	"updateRemoteUserUID": true,
+	"image": "ghcr.io/jooh/devcontainer-rs-dev:92c74f20996d9297a7bd090cbfec42be8dc70b64f287bab79ee870551e5ec160"
 }

@@ -13,79 +13,17 @@ permissions:
 
 jobs:
   rust-port:
-    name: Rust Port Checks
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/docs.yml
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@1.99.1
-        with:
-          components: clippy, rustfmt, llvm-tools-preview
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v6
-
-      - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-llvm-cov@0.9.1
-
-      - name: Install cargo-deny
-        uses: taiki-e/install-action@cargo-deny
-
-      - name: Workflow lint
-        run: make actionlint-check
-
-      - name: Shell lint
-        run: make shellcheck
-
-      - name: Rust fmt
-        run: make rust-fmt
-
-      - name: Rust clippy
-        run: make rust-clippy
-
-      - name: Rust check
-        run: make rust-check
-
-      - name: Rust doc
-        run: make rust-doc
-
-      - name: Rust tests
-        run: make rust-tests
-
-      - name: Dependency policy
-        run: make cargo-deny-check
-
-      - name: Rust coverage
-        run: make rust-coverage
-
-      - name: Native-only startup contract
-        run: node build/check-native-only.js
-
-      - name: Command matrix drift check
-        run: node build/generate-command-matrix.js --check
-
-      - name: Generated parity artifact checks
-        run: make parity-artifact-tests check-parity-inventory check-upstream-test-coverage
-
-      - name: Schema drift check
-        run: node build/check-spec-drift.js
-
-      - name: Parity harness
-        run: node build/check-parity-harness.js
-
-      - name: No Node runtime bridge
-        run: node build/check-no-node-runtime.js
+  main-images:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      publish: true
 
   artifact-build:
     if: github.event_name == 'pull_request'
@@ -104,24 +42,27 @@ jobs:
             pypi_wheel_builder: host
     runs-on: ${{ matrix.runner }}
     env:
-      DIST_VERSION: 0.31.0
       DIST_ARTIFACT_DIR: target/distrib
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.rust_target }}
+        id: rust
+        run: |
+          rustup target add ${{ matrix.rust_target }}
+          echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Setup uv
         if: matrix.pypi_wheel_builder == 'host'
         uses: astral-sh/setup-uv@v6
 
-      - name: Install cargo-dist
-        shell: bash
-        run: cargo install cargo-dist --locked --version "$DIST_VERSION"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install verified cargo-dist for the runner
+        run: python3 build/tools.py --bin-dir "$HOME/.cargo/bin" dist
 
       - name: Build cargo-dist archive
         shell: bash
@@ -140,9 +81,10 @@ jobs:
         with:
           command: build
           target: ${{ matrix.rust_target }}
+          rust-toolchain: ${{ steps.rust.outputs.version }}
           manylinux: 2014
           container: quay.io/pypa/manylinux2014_x86_64
-          args: --release --out dist/wheels --compatibility pypi
+          args: --locked --release --out dist/wheels --compatibility pypi
 
       - name: Build PyPI wheel (host)
         if: matrix.pypi_wheel_builder == 'host'
@@ -150,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           uv tool run --from maturin maturin build \
-            --release \
+            --locked --release \
             --target '${{ matrix.rust_target }}' \
             --out dist/wheels \
             --compatibility pypi
@@ -235,13 +177,23 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
       - name: GHCR network smoke tests
-        run: cargo test --manifest-path cmd/devcontainer/Cargo.toml --test network_smoke -- --ignored
+        run: cargo test --locked --manifest-path cmd/devcontainer/Cargo.toml --test network_smoke -- --ignored
+
+  engine-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make build-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-cli
+          path: cmd/devcontainer/target/release/devcontainer
+          retention-days: 1
+          if-no-files-found: error
 
   real-engine-lifecycle-smoke:
+    needs: engine-cli
     name: Real Engine Lifecycle Smoke
     runs-on: ubuntu-latest
     strategy:
@@ -258,8 +210,11 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine-cli
+          path: cmd/devcontainer/target/release
+      - run: chmod +x cmd/devcontainer/target/release/devcontainer
 
       - name: Install Podman Compose
         if: matrix.runner == 'podman'
@@ -293,7 +248,7 @@ jobs:
           fi
 
       - name: Real engine lifecycle smoke
-        run: make ${{ matrix.smoke_target }}
+        run: make --assume-old=build-release ${{ matrix.smoke_target }}
 
   upstream-convergence:
     name: Upstream Convergence Baseline
@@ -331,3 +286,18 @@ jobs:
 
       - name: Check packaged launchers and Docker CLI declarations
         run: make npm-package-smoke check-cli-metadata
+
+  deploy:
+    name: Publish documentation
+    needs: main-images
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -34,6 +34,17 @@ pub(super) fn read_configuration_value(
     configuration
 }
 
+#[test]
+fn non_object_configuration_cannot_receive_a_file_path() {
+    let loaded = LoadedConfig {
+        workspace_folder: PathBuf::new(),
+        config_file: PathBuf::from("config.json"),
+        raw_text: "null".into(),
+        configuration: Value::Null,
+    };
+    assert_eq!(read_configuration_value(Some(&loaded), None), Value::Null);
+}
+
 pub(super) fn workspace_payload(
     loaded: &LoadedConfig,
     configuration: &Value,

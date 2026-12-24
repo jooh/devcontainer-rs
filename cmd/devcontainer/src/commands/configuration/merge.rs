@@ -279,9 +279,8 @@ fn merge_host_requirements(entries: &[Value]) -> Option<Value> {
 
     let mut merged = Map::new();
     if cpus != 0.0 {
-        let cpu_value = serde_json::Number::from_f64(cpus)
-            .map(Value::Number)
-            .unwrap_or_else(|| Value::from(cpus as i64));
+        // All candidates come from finite JSON numbers.
+        let cpu_value = Value::from(cpus);
         merged.insert("cpus".to_string(), cpu_value);
     }
     if memory != 0 {
@@ -415,6 +414,15 @@ fn merge_mounts(entries: &[Value]) -> Vec<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cpu_only_requirements_do_not_imply_memory() {
+        let cpu = serde_json::json!({"cpus":1.5});
+        assert_eq!(
+            super::merge_host_requirements(&[serde_json::json!({"hostRequirements":cpu})]),
+            Some(cpu)
+        );
+    }
+
     use serde_json::json;
 
     use super::{

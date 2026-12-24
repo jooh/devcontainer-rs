@@ -1033,6 +1033,14 @@ fn metadata_override_file_expands_environment_from_the_service_image() {
     let content = fs::read_to_string(&override_file).expect("override content");
     assert!(content.contains("PATH: '/feature:/usr/bin'"));
     let _ = fs::remove_file(override_file);
+    write_executable_script(&engine, "#!/bin/sh\nexit 1\n");
+    assert!(compose_metadata_override_file(
+        &resolved,
+        &args,
+        "/workspaces/project",
+        Some("example/compose:test")
+    )
+    .is_err());
     let _ = fs::remove_dir_all(root);
 }
 
@@ -2346,4 +2354,41 @@ fn compose_feature_build_enforces_frozen_lockfile() {
     assert_eq!(error, "Lockfile does not exist.");
 
     let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn pulling_images_rejects_invalid_compose_output() {
+    let root = unique_temp_dir("bad-compose-config");
+    fs::create_dir_all(&root).expect("root");
+    let engine = root.join("compose");
+    let args = vec!["--docker-compose-path".into(), engine.display().to_string()];
+    let spec = ComposeSpec {
+        files: vec![root.join("compose.yml")],
+        service: "app".into(),
+        image: None,
+        has_build: false,
+        user: None,
+        project_name: "test".into(),
+    };
+    for (output, message) in [
+        ("services: [", "Unable to parse"),
+        ("{}", "does not define services"),
+    ] {
+        write_executable_script(&engine, &format!("#!/bin/sh\necho '{output}'\n"));
+        let error = super::pull_compose_images_with_override(&args, &spec, None, None)
+            .expect_err("invalid config");
+        assert!(error.contains(message), "{error}");
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn service_logs_require_a_compose_configuration() {
+    let root = unique_temp_dir("no-compose");
+    let resolved = ResolvedConfig {
+        workspace_folder: root.clone(),
+        config_file: root.join(".devcontainer.json"),
+        configuration: json!({"image":"alpine"}),
+    };
+    assert!(super::service_logs(&resolved, &[]).is_err());
 }

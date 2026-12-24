@@ -130,6 +130,18 @@ fn ensure_feature_install_script(destination: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn blocked_manifest_aborts_before_writing_script() {
+        let root = crate::test_support::unique_temp_dir("blocked-feature");
+        std::fs::create_dir_all(root.join("devcontainer-feature.json")).unwrap();
+        assert!(
+            super::materialize_manifest_and_script(&serde_json::json!({}), "exit 1", &root)
+                .is_err()
+        );
+        assert!(!root.join("install.sh").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};

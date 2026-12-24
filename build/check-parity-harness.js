@@ -157,7 +157,7 @@ function normalizeReadConfigurationOutput(stdout) {
 }
 
 function runNativeReadConfiguration(workspaceFolder, scenario) {
-	const args = ['run', '--quiet', '--manifest-path', crateManifestPath, '--', 'read-configuration', '--workspace-folder', workspaceFolder];
+	const args = ['run', '--locked', '--quiet', '--manifest-path', crateManifestPath, '--', 'read-configuration', '--workspace-folder', workspaceFolder];
 	if (scenario.explicitConfigPath) {
 		args.push('--config', path.join(workspaceFolder, scenario.explicitConfigPath));
 	}
@@ -256,7 +256,7 @@ function main() {
 	assert.equal(invalidResult.ok, false, 'invalid config fixture should fail schema contract');
 	assert.equal(invalidResult.category, 'missing-container-definition');
 
-	const buildResult = run('cargo', ['build', '--manifest-path', crateManifestPath]);
+	const buildResult = run('cargo', ['build', '--locked', '--manifest-path', crateManifestPath]);
 	assert.equal(buildResult.status, 0, buildResult.stderr);
 
 	for (const scenario of loadScenarios()) {

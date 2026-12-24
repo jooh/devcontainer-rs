@@ -782,6 +782,11 @@ fn strip_edge_quotes(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preamble_without_from_has_no_stage() {
+        assert!(super::extract_dockerfile("ARG version=1").stages.is_empty());
+    }
+
     use std::collections::HashMap;
 
     use super::{

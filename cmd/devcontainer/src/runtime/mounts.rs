@@ -483,6 +483,14 @@ fn invalid_cli_mount_error(mount: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn trailing_separator_and_missing_bind_source() {
+        assert_eq!(super::split_mount_options("type=bind,"), vec!["type=bind"]);
+        assert!(super::mount_to_wslc_volume_arg("type=bind,target=/src")
+            .unwrap_err()
+            .contains("require a source"));
+    }
+
     use serde_json::json;
 
     use super::{

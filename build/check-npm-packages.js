@@ -126,7 +126,7 @@ export const container: ContainerDetails = { Id: 'c1', Created: '', State: { Sta
 export const image: ImageDetails = { Architecture: 'arm64', Os: 'linux', Config: { User: 'root', Env: null, Labels: null, Entrypoint: null, Cmd: ['sh'] as const } };
 export const event: DockerEvent = { Action: 'start', id: 'c1' };
 `);
-  const compiler = path.join(root, "upstream/node_modules/typescript/bin/tsc");
+  const compiler = require.resolve("typescript/bin/tsc", { paths: [path.join(root, "upstream")] });
   const compilerArgs = [compiler, "--strict", "--noEmit", "--module", "NodeNext", "--target", "es2022", consumer];
   execFileSync(process.execPath, compilerArgs, { cwd: installDir, stdio: "inherit" });
   fs.writeFileSync(consumer, `
