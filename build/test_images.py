@@ -27,6 +27,11 @@ class Images(unittest.TestCase):
         response.returncode = 1
         response.stderr = b"example:tag: not found"
         self.assertEqual(resolve("example:tag"), "")
+        response.stderr = (b"ERROR: failed to authorize: failed to fetch anonymous token: "
+                           b"unexpected status from GET request to https://ghcr.io/token?scope=test: 403 Forbidden")
+        self.assertEqual(resolve("ghcr.io/jooh/devcontainer-rs-ci:tag"), "")
+        with self.assertRaises(RuntimeError):
+            resolve("other.example/image:tag")
         response.stderr = b"permission denied"
         with self.assertRaises(RuntimeError):
             resolve("example:tag")

@@ -33,9 +33,14 @@ def resolve(ref):
     result = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", ref],
                             capture_output=True)
     if result.returncode:
-        if result.stderr.decode().strip().endswith(f"{ref}: not found"):
+        error = result.stderr.decode().strip()
+        # Before first publication GHCR can deny anonymous token requests
+        # for the whole package. Build locally without requesting credentials.
+        unavailable = (ref.startswith(PREFIX) and "failed to fetch anonymous token" in error
+                       and "https://ghcr.io/token?" in error and error.endswith("403 Forbidden"))
+        if unavailable or error.endswith(f"{ref}: not found"):
             return ""
-        raise RuntimeError(result.stderr.decode())
+        raise RuntimeError(error)
     platforms = {m["platform"]["architecture"] for m in json.loads(result.stdout)["manifests"]
                  if m.get("platform", {}).get("os") == "linux"}
     if not {"amd64", "arm64"} <= platforms:
