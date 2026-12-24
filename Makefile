@@ -1,4 +1,4 @@
-.PHONY: tests \
+.PHONY: install-tools update-image dev-image test-images ci-checks tests \
 	rust-fmt \
 	rust-clippy \
 	rust-check \
@@ -53,7 +53,7 @@ ACTIONLINT := uv tool run --from actionlint-py actionlint
 SHELLCHECK := uv tool run --from shellcheck-py shellcheck
 SHELLCHECK_FILES := $(shell git ls-files -- '*.sh' '.githooks/pre-commit' ':(exclude)upstream/**' ':(exclude)spec/**' ':(exclude)target/**' ':(exclude)node_modules/**')
 
-tests: rust-fmt rust-tests rust-clippy rust-check rust-doc rust-coverage cargo-deny-check actionlint-check shellcheck build-release standalone-artifact-smoke pypi-wheel-smoke native-only-startup-contract acceptance-fixtures-check check-upstream-submodule command-matrix-drift-check check-cli-reference schema-drift-check parity-harness no-node-runtime npm-wrapper-check npm-publish-script-check npm-package-smoke artifact-smoke-workflow-check tap-check homebrew-distribution-check npm-publish-workflow-check parity-artifact-tests check-parity-inventory check-cli-metadata check-compatibility-dashboard check-upstream-test-coverage check-devcontainer-config devcontainer-provision-smoke upstream-compatibility docs-check
+tests: test-images rust-fmt rust-tests rust-clippy rust-check rust-doc rust-coverage cargo-deny-check actionlint-check shellcheck build-release standalone-artifact-smoke pypi-wheel-smoke native-only-startup-contract acceptance-fixtures-check check-upstream-submodule command-matrix-drift-check check-cli-reference schema-drift-check parity-harness no-node-runtime npm-wrapper-check npm-publish-script-check npm-package-smoke artifact-smoke-workflow-check tap-check homebrew-distribution-check npm-publish-workflow-check parity-artifact-tests check-parity-inventory check-cli-metadata check-compatibility-dashboard check-upstream-test-coverage check-devcontainer-config devcontainer-provision-smoke upstream-compatibility docs-check
 
 rust-fmt:
 	cargo fmt --manifest-path $(RUST_MANIFEST) --all -- --check
@@ -188,9 +188,24 @@ check-upstream-test-coverage:
 
 check-devcontainer-config:
 	node build/check-devcontainer-config.js
+	python3 build/images.py check
 
 devcontainer-provision-smoke: build-release
 	./scripts/standalone/devcontainer-provision-smoke.sh $(RELEASE_BINARY)
 
 upstream-compatibility:
 	node build/check-upstream-compatibility.js
+
+install-tools:
+	python3 build/tools.py --bin-dir target/tools
+
+update-image:
+	python3 build/images.py update
+
+dev-image: check-devcontainer-config
+	docker build --target dev -f .devcontainer/Containerfile -t "$$(node -p 'require("./.devcontainer/devcontainer.json").image')" .
+
+test-images:
+	python3 -B -m unittest discover -s build -p test_images.py
+
+ci-checks: test-images check-devcontainer-config actionlint-check shellcheck rust-fmt rust-clippy rust-check rust-doc rust-tests cargo-deny-check rust-coverage native-only-startup-contract command-matrix-drift-check parity-artifact-tests check-parity-inventory check-upstream-test-coverage schema-drift-check parity-harness no-node-runtime

@@ -35,10 +35,10 @@ esac
 mkdir -p dist/standalone
 
 if [[ -n "$rust_target" ]]; then
-  cargo build --release --target "$rust_target" --manifest-path "$crate_manifest"
+  cargo build --locked --release --target "$rust_target" --manifest-path "$crate_manifest"
   binary_path="cmd/devcontainer/target/${rust_target}/release/devcontainer"
 else
-  cargo build --release --manifest-path "$crate_manifest"
+  cargo build --locked --release --manifest-path "$crate_manifest"
   binary_path="cmd/devcontainer/target/release/devcontainer"
 fi
 

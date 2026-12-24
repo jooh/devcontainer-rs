@@ -28,6 +28,13 @@ fi
 
 git clone --quiet --local --no-hardlinks "$repository_root" "$workspace"
 
+# Test the working tree definition even before committing it.
+cp "$repository_root/.devcontainer/devcontainer.json" "$workspace/.devcontainer/"
+image="$(node -p 'require("./.devcontainer/devcontainer.json").image')"
+if ! docker image inspect "$image" >/dev/null 2>&1; then
+  docker pull "$image" || make dev-image
+fi
+
 "$binary" up --workspace-folder "$workspace" >"$result_file"
 if ! grep -Fq '"outcome":"success"' "$result_file"; then
   echo "devcontainer creation did not report success" >&2

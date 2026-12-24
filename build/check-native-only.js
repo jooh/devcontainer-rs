@@ -58,7 +58,7 @@ function sanitizedPath() {
 	return defaultSegments.join(path.delimiter);
 }
 
-const buildResult = run('cargo', ['build', '--manifest-path', path.join('cmd', 'devcontainer', 'Cargo.toml')]);
+const buildResult = run('cargo', ['build', '--locked', '--manifest-path', path.join('cmd', 'devcontainer', 'Cargo.toml')]);
 assertSuccess('cargo build', buildResult);
 
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'devcontainer-native-only-'));

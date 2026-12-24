@@ -1,63 +1,170 @@
-name: Documentation
+name: Documentation and toolchain
 
 on:
-  pull_request:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
   push:
-    branches: ['**']
+    branches-ignore: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
+# The caller grants package access only on trusted pushes to main.
 concurrency:
-  group: documentation-${{ github.ref }}
+  group: toolchain-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: false
 
+env:
+  PREFIX: ghcr.io/jooh/devcontainer-rs-
+
 jobs:
-  build:
-    name: Build documentation
-    runs-on: ubuntu-latest
+  resolve:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      key: ${{ steps.refs.outputs.key }}
+      ci: ${{ steps.refs.outputs.ci }}
+      dev: ${{ steps.refs.outputs.dev }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          persist-credentials: false
+      - id: refs
+        run: python3 build/images.py resolve >> "$GITHUB_OUTPUT"
 
-      - uses: taiki-e/install-action@v2
+  build:
+    needs: resolve
+    strategy:
+      matrix:
+        arch: ${{ fromJSON(needs.resolve.outputs.ci && needs.resolve.outputs.dev && '["amd64"]' || '["amd64","arm64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env:
+      CI_DIGEST: ${{ needs.resolve.outputs.ci }}
+      DEV_DIGEST: ${{ needs.resolve.outputs.dev }}
+    steps:
+      - uses: actions/checkout@v4
         with:
-          tool: mdbook@0.5.4,lychee@0.24.2
+          submodules: recursive
+          persist-credentials: false
 
-      - name: Build and check documentation
-        run: make docs-check
+      - uses: docker/setup-buildx-action@v3
+        if: '!env.CI_DIGEST || !env.DEV_DIGEST'
+
+      - name: Build CI image on miss
+        if: '!env.CI_DIGEST'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: .devcontainer/Containerfile
+          target: ci
+          load: true
+          tags: local-ci
+          cache-from: type=gha,scope=toolchain-${{ matrix.arch }}
+
+      - name: Build development image on miss
+        if: '!env.DEV_DIGEST'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: .devcontainer/Containerfile
+          target: dev
+          load: true
+          tags: local-dev
+          cache-from: type=gha,scope=toolchain-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=toolchain-${{ matrix.arch }}
+
+      - name: Check native images
+        run: |
+          ci=local-ci
+          if [[ -n "$CI_DIGEST" ]]; then ci="${PREFIX}ci@$CI_DIGEST"; fi
+          echo "CI_IMAGE=$ci" >> "$GITHUB_ENV"
+          docker run --rm "$ci" bash -ec 'rustc -V && cargo deny -V && cargo llvm-cov --version && mdbook -V && lychee --version && uv -V'
+          if [[ -z "$DEV_DIGEST" ]]; then
+            docker run --rm local-dev bash -elc 'test "$(id -un)" = dev && cargo -V && corepack --version && sudo -n true'
+          fi
+
+      - name: Run Linux checks as the checkout owner
+        if: matrix.arch == 'amd64'
+        env:
+          FULL_CHECKS: ${{ github.event_name == 'pull_request' || inputs.publish }}
+        run: |
+          targets=(docs-check)
+          if [[ "$FULL_CHECKS" == true ]]; then targets=(ci-checks docs-check); fi
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/tmp/cargo \
+            -v "$PWD:/repo" -w /repo "$CI_IMAGE" make "${targets[@]}"
 
       - name: Upload reviewable static site
+        if: matrix.arch == 'amd64'
         uses: actions/upload-artifact@v4
         with:
           name: documentation-site
           path: target/site/devcontainer-rs
           if-no-files-found: error
 
-      - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.publish && matrix.arch == 'amd64'
         with:
           path: target/site/devcontainer-rs
 
-  deploy:
-    name: Publish documentation
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      - uses: docker/login-action@v3
+        if: inputs.publish && (!env.CI_DIGEST || !env.DEV_DIGEST)
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Export tested BuildKit layers by digest
+        if: inputs.publish && (!env.CI_DIGEST || !env.DEV_DIGEST)
+        run: |
+          mkdir digests
+          for target in ci dev; do
+            if [[ $target == ci && -n "$CI_DIGEST" || $target == dev && -n "$DEV_DIGEST" ]]; then continue; fi
+            docker buildx build -f .devcontainer/Containerfile --target "$target" \
+              --output "type=image,name=${PREFIX}$target,push-by-digest=true,name-canonical=true,push=true" \
+              --provenance=false --metadata-file "$target.json" .
+            jq -er '."containerimage.digest"' "$target.json" > "digests/$target-${{ matrix.arch }}"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish && (!env.CI_DIGEST || !env.DEV_DIGEST)
+        with:
+          name: digests-${{ matrix.arch }}
+          path: digests
+          retention-days: 1
+
+  publish:
+    if: inputs.publish && (!needs.resolve.outputs.ci || !needs.resolve.outputs.dev)
+    needs: [resolve, build]
+    runs-on: ubuntu-24.04
+    concurrency: publish-${{ needs.resolve.outputs.key }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digests-*
+          merge-multiple: true
+          path: digests
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: recheck
+        run: python3 build/images.py resolve >> "$GITHUB_OUTPUT"
+      - name: Tag multi-platform indexes after both architectures pass
+        env:
+          KEY: ${{ needs.resolve.outputs.key }}
+          CI_DIGEST: ${{ steps.recheck.outputs.ci }}
+          DEV_DIGEST: ${{ steps.recheck.outputs.dev }}
+        run: |
+          for target in ci dev; do
+            if [[ $target == ci && -n "$CI_DIGEST" || $target == dev && -n "$DEV_DIGEST" ]]; then continue; fi
+            repo="${PREFIX}$target"
+            docker buildx imagetools create -t "$repo:$KEY" \
+              "$repo@$(cat digests/$target-amd64)" "$repo@$(cat digests/$target-arm64)"
+          done
+          python3 build/images.py resolve

@@ -148,27 +148,57 @@ If `upstream/` or `spec/` is missing or uninitialized, run the same command agai
 
 ## Local development
 
-Run the complete local gate before pushing:
+### Shared development and CI images
+
+Run `devcontainer up --workspace-folder .` with Docker. The checked-in
+configuration selects the prebuilt Linux amd64 or arm64 development image.
+The `dev` target extends the Debian Trixie `ci` target with a non-root user
+and interactive tools. Both use the exact Rust release in
+`rust-toolchain.toml`, including for coverage and release builds.
+
+If the tag has yet to be published or has expired, run `make dev-image`
+from the checkout with Docker, Node and Python 3.11+ installed, then retry
+`devcontainer up`. Recreate existing containers to pick up a new image.
+
+After changing the Containerfile, `build/tools.py`, `rust-toolchain.toml`,
+or the CLI's Cargo.toml or Cargo.lock, run `make update-image` and commit
+the updated devcontainer.json. For a Rust upgrade also update the Rust
+base image tag and multi-platform digest. CI checks that the pins agree.
+Changes to Rust sources alone reuse the current toolchain images.
+
+Actions resolves the input hash in the `devcontainer-rs-ci` and
+`devcontainer-rs-dev` packages on GHCR. It uses existing indexes by digest
+and builds missing targets on native runners. Pull requests never publish.
+On main, both architectures must pass before tagging. After initial publication
+make both packages public so contributors can pull without credentials.
+The weekly retirement job keeps the newest ten matching hash pairs and
+protects the current key, aliases, unmatched tags and untagged platform
+manifests. Manual runs default to a dry run.
+
+### Native development
+
+Install rustup, Git 2.48+, curl, Python 3.11+ and Node 22.12+ with Corepack.
+The CLI uses its committed Cargo.lock. Versions and checksums for downloaded
+tools live in the CLI's Cargo.toml under `package.metadata.tools`.
+The installer supports Linux amd64/arm64 and Apple Silicon. On Intel Macs
+use the container for the full checks because the pinned cargo-deny release
+has no Intel macOS binary.
 
 ```bash
-make tests
+git submodule update --init --recursive
+make install-tools
+export PATH="$PWD/target/tools:$PATH"
+COREPACK_ENABLE_PROJECT_SPEC=0 corepack yarn --cwd upstream install --frozen-lockfile --modules-folder ../node_modules
+make ci-checks docs-check
 ```
 
-Rust validation:
+Run `make tests` before pushing. This also runs packaging and provisioning
+checks and requires Docker. For focused Rust validation use the same locked
+targets as CI. The coverage gate permits zero uncovered source lines.
 
 ```bash
-cargo fmt --manifest-path cmd/devcontainer/Cargo.toml --all -- --check
-cargo clippy --manifest-path cmd/devcontainer/Cargo.toml --all-targets --all-features -- -D warnings
-cargo check --manifest-path cmd/devcontainer/Cargo.toml --all-targets --all-features
-cargo doc --manifest-path cmd/devcontainer/Cargo.toml --no-deps --document-private-items
-cargo test --manifest-path cmd/devcontainer/Cargo.toml --locked
-cargo deny --manifest-path cmd/devcontainer/Cargo.toml check -A license-not-encountered
-```
-
-CI also enforces the current Rust line coverage baseline:
-
-```bash
-cargo llvm-cov --manifest-path cmd/devcontainer/Cargo.toml --all-features --workspace --fail-under-lines 95
+make rust-fmt rust-clippy rust-check rust-doc rust-tests cargo-deny-check
+make rust-coverage
 ```
 
 Compatibility/tooling validation:
@@ -185,7 +215,7 @@ Manual acceptance suite shape:
 make acceptance-fixtures-check
 ```
 
-The Node-based checks do not require installing project dependencies; they use built-in Node modules only. Node 22.12+ is still required to run them.
+The npm packaging checks use the upstream dependencies installed above.
 
 Generated command reference:
 
@@ -236,13 +266,7 @@ If a pinned submodule revision changes, update the matching generated baseline f
 ### User documentation
 
 The four-page user guide lives in `docs/src/` and is built with
-[mdBook](https://rust-lang.github.io/mdBook/). Install the versions used by CI:
-
-```bash
-cargo install mdbook --version 0.5.4 --locked
-cargo install lychee --version 0.24.2 --locked
-```
-
+[mdBook](https://rust-lang.github.io/mdBook/). Use the native setup above to install mdBook and lychee.
 The dev container includes these tools. Update the relevant guide page alongside
 behavior changes, and run `make docs-reference` after
 changing command help. `make docs-check` builds the static site, checks the

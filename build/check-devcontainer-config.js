@@ -92,8 +92,8 @@ function main() {
 	assert(!fs.existsSync(legacyDockerfilePath), '.devcontainer/Dockerfile must not exist');
 
 	const config = parseJsonc(fs.readFileSync(configPath, 'utf8'));
-	assert.equal(config.build?.dockerfile, 'Containerfile', 'devcontainer must build from .devcontainer/Containerfile');
-	assert.equal(config.build?.context, '..', 'devcontainer build context must remain repository root');
+	assert.match(config.image, /^ghcr\.io\/jooh\/devcontainer-rs-dev:[0-9a-f]{64}$/);
+	assert(!config.build, 'published devcontainers should pull the image');
 	assert.equal(config.remoteUser, 'dev', 'devcontainer should use the repo-owned dev user');
 	assert.equal(config.updateRemoteUserUID, true, 'devcontainer should keep host UID/GID alignment enabled');
 	assert.equal(
@@ -105,12 +105,11 @@ function main() {
 	assert(!('customizations' in config), 'devcontainer should not carry editor-specific customizations');
 
 	const containerfile = fs.readFileSync(containerfilePath, 'utf8');
-	assert(/FROM\s+docker\.io\/library\/rust:1-bookworm/i.test(containerfile), 'Containerfile should start from the official Rust Bookworm image');
-	assert(/ARG\s+NODE_VERSION=22\./.test(containerfile), 'Containerfile should provision Node 22.x for repo checks');
-	assert(
-		/useradd\s+--create-home\s+--shell\s+\/bin\/bash\s+--uid\s+["$A-Za-z0-9{}_:-]+\s+--gid\s+["$A-Za-z0-9{}_:-]+\s+["$A-Za-z0-9{}_:-]+/.test(containerfile),
-		'Containerfile should create the dev user',
-	);
+	const toolchain = fs.readFileSync(path.join(repositoryRoot, 'rust-toolchain.toml'), 'utf8');
+	const version = toolchain.match(/channel = "([^"]+)"/)[1];
+	assert(containerfile.includes(`rust:${version}-trixie@sha256:`), 'match the pinned Rust toolchain');
+	assert.match(containerfile, /FROM ci AS dev/);
+	assert.match(containerfile, /ARG NODE_VERSION=22\./);
 
 	console.log('[devcontainer-config] repo-owned devcontainer definition looks current.');
 }

@@ -1,0 +1,42 @@
+name: Retire toolchain images
+
+on:
+  schedule:
+    - cron: '37 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Delete eligible versions after reviewing a dry run
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+concurrency: retire-toolchain-images
+
+jobs:
+  retire:
+    if: github.repository == 'jooh/devcontainer-rs' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain the last ten CI and development image pairs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY: ${{ inputs.apply || github.event_name == 'schedule' }}
+        run: |
+          python3 build/images.py cleanup
+          if [[ "$APPLY" == true ]]; then
+            active=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=in_progress" \
+              --jq '[.workflow_runs[] | select(.id != (${{ github.run_id }}))] | length')
+            if [[ "$active" != 0 ]]; then
+              echo "Other workflows are active. Deferring cleanup."
+              exit 0
+            fi
+            python3 build/images.py cleanup --apply
+          fi
