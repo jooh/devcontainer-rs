@@ -669,6 +669,20 @@ fn target_container_labels(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn container_labels_reject_invalid_inspect_output() {
+        let root = unique_temp_dir("invalid-labels");
+        fs::create_dir_all(&root).expect("root");
+        let engine = root.join("docker");
+        write_executable_script(&engine, "#!/bin/sh\necho invalid\n");
+        assert!(
+            super::inspect_container_labels(&engine_args(&engine), "test")
+                .expect_err("invalid json")
+                .contains("Invalid inspect JSON")
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
     use std::collections::HashMap;
     use std::fs;
     use std::path::Path;

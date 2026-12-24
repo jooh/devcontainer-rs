@@ -258,6 +258,25 @@ fn io_error_to_string(error: std::io::Error) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn disallowed_feature_without_documentation_still_fails() {
+        let root = crate::test_support::unique_temp_dir("bare-control");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("control-manifest.json"),
+            r#"{"disallowedFeatures":[{"featureIdPrefix":"example.io/test/node"}]}"#,
+        )
+        .unwrap();
+        let error = super::ensure_no_disallowed_features(
+            &["--user-data-folder".into(), root.display().to_string()],
+            &serde_json::Map::from_iter([("example.io/test/node:1".into(), json!({}))]),
+        )
+        .unwrap_err();
+        assert!(error.contains("example.io/test/node:1"));
+        assert!(!error.contains(" See "));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     use serde_json::{json, Map, Value};
 
     use super::{

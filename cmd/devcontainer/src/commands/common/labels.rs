@@ -132,6 +132,11 @@ fn normalize_windows_label_path(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn absolute_windows_paths_cannot_escape_the_drive_root() {
+        assert_eq!(super::normalize_windows_label_path(r"C:\..\src"), r"c:\src");
+    }
+
     use std::path::Path;
 
     use super::{

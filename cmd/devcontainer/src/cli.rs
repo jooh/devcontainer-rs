@@ -1161,6 +1161,14 @@ mod tests {
             positional_error,
             "Argument target is recognized for this command but is not yet implemented in the native Rust CLI: devcontainer sample"
         );
+
+        let mut variadic = command;
+        variadic.unsupported_positionals.clear();
+        variadic.positionals[0].description = "Targets [array]".into();
+        assert_eq!(
+            unsupported_argument_error_for(&variadic, "sample", &["first".into(), "second".into()]),
+            None
+        );
     }
 
     #[test]

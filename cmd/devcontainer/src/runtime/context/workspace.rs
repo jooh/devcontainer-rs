@@ -152,7 +152,7 @@ pub(crate) fn derived_workspace_mount(
     }
     let relative_workspace_folder = workspace_folder
         .strip_prefix(&host_mount_folder)
-        .unwrap_or_else(|_| Path::new(""));
+        .unwrap_or(Path::new(""));
     let remote_workspace_folder =
         join_container_path(&container_mount_folder, relative_workspace_folder);
     Some(DerivedWorkspaceMount {
@@ -404,6 +404,14 @@ fn git_root_folder_from_cdup(workspace_folder: &Path, cdup: &str) -> Option<Path
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn leading_current_directory_is_removed() {
+        assert_eq!(
+            super::lexically_normalize_path(std::path::Path::new("./src")),
+            std::path::Path::new("src")
+        );
+    }
+
     use std::fs;
     use std::path::{Path, PathBuf};
 

@@ -728,6 +728,9 @@ mod tests {
             record_oci_auth_diagnostic(OciAuthDiagnostic::AuthServerRedirect);
 
             let mut payload = json!({"outcome":"success"});
+            let mut list = json!([]);
+            attach_oci_auth_diagnostics(&mut list);
+            assert_eq!(list, json!([]));
             attach_oci_auth_diagnostics(&mut payload);
             assert_eq!(
                 payload["ociAuthDiagnostics"],

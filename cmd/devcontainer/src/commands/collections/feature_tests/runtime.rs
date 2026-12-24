@@ -624,9 +624,8 @@ esac
 
         assert_eq!(error, "base build failed");
         for context_path in &runtime.context_paths {
-            if let Some(workspace_dir) = context_path.parent() {
-                let _ = fs::remove_dir_all(workspace_dir);
-            }
+            let workspace_dir = context_path.parent().expect("scenario workspace");
+            let _ = fs::remove_dir_all(workspace_dir);
         }
         let _ = fs::remove_dir_all(root);
     }

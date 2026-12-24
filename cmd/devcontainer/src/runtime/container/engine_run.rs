@@ -626,7 +626,7 @@ esac
         let resolved = resolved_config(
             &workspace,
             json!({ "containerEnv": {
-                "PATH": "/usr/local/share/codespace-shims:${PATH}"
+                "IGNORED": false, "PATH": "/usr/local/share/codespace-shims:${PATH}"
             } }),
         );
 
@@ -644,6 +644,15 @@ esac
         assert!(
             invocation.contains("-e PATH=/usr/local/share/codespace-shims:/usr/local/bin:/usr/bin")
         );
+        assert!(!invocation.contains("-e IGNORED="));
+        write_executable_script(&fake_engine, "#!/bin/sh\nexit 1\n");
+        assert!(start_container(
+            &resolved,
+            &engine_args(&fake_engine),
+            "example/devcontainer:features",
+            "/workspace"
+        )
+        .is_err());
         let _ = fs::remove_dir_all(root);
     }
 

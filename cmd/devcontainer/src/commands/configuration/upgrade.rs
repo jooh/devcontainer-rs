@@ -246,13 +246,12 @@ fn build_outdated_payload_with_logger(
             continue;
         };
 
-        if let Some(feature_info) = build_feature_version_info(
+        let feature_info = build_feature_version_info(
             &reference,
             lockfile.as_ref(),
             Some(loaded.workspace_folder.as_path()),
-        )? {
-            payload_features.insert(feature_id.clone(), feature_info);
-        }
+        )?;
+        payload_features.insert(feature_id.clone(), feature_info);
     }
 
     if let Some(logger) = logger {

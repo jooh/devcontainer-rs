@@ -224,10 +224,7 @@ fn prepare_up_image_pulls_missing_image_before_uid_update() {
 #[test]
 fn prepare_up_image_uses_run_args_user_for_uid_update_selection() {
     let fixture = FakeEngineFixture::new();
-    fixture.write(
-        "image-inspect.stdout",
-        &image_inspect_output("root", Some("linux/amd64")),
-    );
+    fixture.write("image-inspect.stdout", &image_inspect_output("root", None));
 
     let workspace = fixture.root.join("workspace");
     fs::create_dir_all(&workspace).expect("workspace dir");

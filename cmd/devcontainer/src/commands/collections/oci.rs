@@ -4057,6 +4057,8 @@ esac
         let mut env_guard = crate::test_support::process_env_guard();
         let config_dir = crate::test_support::unique_temp_dir("devcontainer-oci-auth");
         fs::create_dir_all(&config_dir).expect("config dir");
+        env_guard.set_var("DOCKER_CONFIG", &config_dir);
+        let _tools = TestToolDirGuard::new(&config_dir);
 
         env_guard.set_var("DEVCONTAINERS_OCI_AUTH", "registry.example.com|user|token");
         assert_eq!(
@@ -4120,7 +4122,6 @@ esac
         );
         env_guard.remove_var("GITHUB_TOKEN");
 
-        env_guard.set_var("DOCKER_CONFIG", &config_dir);
         fs::write(
             config_dir.join("config.json"),
             json!({
@@ -4234,6 +4235,7 @@ esac
         let config_dir = crate::test_support::unique_temp_dir("devcontainer-oci-github-host");
         fs::create_dir_all(&config_dir).expect("config dir");
         env_guard.set_var("DOCKER_CONFIG", &config_dir);
+        let _tools = TestToolDirGuard::new(&config_dir);
         env_guard.set_var("GITHUB_TOKEN", "github-token");
 
         env_guard.remove_var("GITHUB_HOST");
@@ -5047,6 +5049,19 @@ printf '200\n%s\n%s' "$url" "$redirects"
             local_layout_manifest_digest(&parsed, &layout_dir).expect("selector unusable entries"),
             None
         );
+        write_index(json!([
+            {},
+            {"digest":"sha256:new", "annotations":{"org.opencontainers.image.ref.name":"1.2.0"}},
+            {"digest":"sha256:old", "annotations":{"org.opencontainers.image.ref.name":"1.1.0"}}
+        ]));
+        let tags = super::list_local_layout_tags(&parsed, Some(&workspace))
+            .unwrap()
+            .unwrap();
+        assert_eq!(tags.len(), 2);
+        assert_eq!(
+            local_layout_manifest_digest(&parsed, &layout_dir).unwrap(),
+            Some(("sha256:new".into(), Some("1.2.0".into())))
+        );
 
         let _ = fs::remove_dir_all(workspace);
     }
@@ -5535,7 +5550,7 @@ printf '200\n%s\n%s' "$url" "$redirects"
         );
         assert_eq!(challenge.get("path").map(String::as_str), Some("C:\\tmp"));
         assert_eq!(
-            challenge_parameters("realm=https://example.com/token")
+            challenge_parameters("bad-entry,realm=https://example.com/token")
                 .get("realm")
                 .map(String::as_str),
             Some("https://example.com/token")

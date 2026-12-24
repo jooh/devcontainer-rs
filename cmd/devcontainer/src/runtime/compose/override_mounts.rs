@@ -300,6 +300,15 @@ pub(super) fn compose_environment(configuration: &Value) -> Option<Vec<(String, 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn invalid_external_value_is_not_a_volume_option() {
+        let parsed = super::compose_mount_definition_from_str(
+            "type=volume,source=cache,target=/cache,external=unknown",
+        )
+        .unwrap();
+        assert!(!parsed.fields.contains_key("volume"));
+    }
+
     use serde_json::{json, Map, Value};
 
     use super::{

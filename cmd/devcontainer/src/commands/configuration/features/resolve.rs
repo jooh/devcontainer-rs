@@ -121,13 +121,14 @@ fn resolve_feature_support_with_lockfile(
         {
             metadata_entries.push(spec.metadata_entry);
         }
-        if matches!(spec.source, FeatureSource::Oci { .. }) {
-            if let Some(version) = spec.manifest.get("version").and_then(Value::as_str) {
-                advisory_inputs.push((
-                    normalize_collection_reference(&spec.user_feature_id),
-                    version.to_string(),
-                ));
-            }
+        if let (FeatureSource::Oci { .. }, Some(version)) = (
+            &spec.source,
+            spec.manifest.get("version").and_then(Value::as_str),
+        ) {
+            advisory_inputs.push((
+                normalize_collection_reference(&spec.user_feature_id),
+                version.to_string(),
+            ));
         }
         ordered_feature_ids.push(spec.user_feature_id.clone());
         ordered_features.push(ResolvedFeatureSummary {
@@ -975,6 +976,47 @@ fn generic_feature_manifest(id: &str, version: String) -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn broken_local_installs_after_is_reported() {
+        let workspace = crate::test_support::unique_temp_dir("missing-install-after");
+        write_feature_manifest(
+            &workspace.join("dep"),
+            &json!({"id":"dep","version":"1.0.0","installsAfter":["./missing"]}),
+        );
+        let config = json!({"features":{"./dep":{}}});
+        assert!(resolve_feature_support(
+            &[],
+            &workspace,
+            &workspace.join("devcontainer.json"),
+            &config
+        )
+        .is_err());
+        let _ = fs::remove_dir_all(workspace);
+    }
+
+    #[test]
+    fn legacy_aliases_do_not_require_a_current_id() {
+        assert_eq!(feature_aliases(&json!({"legacyIds":["old"]})), ["old"]);
+    }
+
+    #[test]
+    fn github_features_with_equal_ids_are_ordered_by_options() {
+        let feature = |value| {
+            spec(
+                "owner/repo",
+                FeatureSource::GithubRepo {
+                    id_without_version: "owner/repo".into(),
+                },
+                value,
+                &[],
+            )
+        };
+        assert_ne!(
+            compare_specs(&feature(json!({"v":"a"})), &feature(json!({"v":"b"}))),
+            Ordering::Equal
+        );
+    }
+
     use std::cmp::Ordering;
     use std::collections::BTreeMap;
     use std::fs;
@@ -1815,6 +1857,10 @@ printf fixture > "$out"
             let _ = fs::remove_dir_all(workspace);
         });
 
+        {
+            let _guard = TestCurlProgramGuard::new(PathBuf::from("/nonexistent/curl"));
+            assert!(direct_tarball_archive_integrity("https://example.com/archive.tgz").is_err());
+        }
         with_fake_curl("#!/bin/sh\nexit 7\n", || {
             let error = direct_tarball_archive_integrity("https://example.com/archive.tgz")
                 .expect_err("curl failure");

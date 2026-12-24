@@ -264,6 +264,21 @@ mod tests {
     }
 
     #[test]
+    fn run_process_streaming_supports_trace_without_working_directory() {
+        assert_eq!(
+            run_process_streaming(&ProcessRequest {
+                program: "/bin/sh".into(),
+                args: vec!["-c".into(), "exit 3".into()],
+                cwd: None,
+                env: HashMap::new(),
+                log_level: ProcessLogLevel::Trace,
+            })
+            .unwrap(),
+            3
+        );
+    }
+
+    #[test]
     fn run_process_streaming_supports_debug_logging() {
         let status = run_process_streaming(&ProcessRequest {
             program: "/bin/sh".to_string(),

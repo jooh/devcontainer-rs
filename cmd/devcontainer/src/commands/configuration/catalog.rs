@@ -13,7 +13,7 @@ pub(super) fn build_feature_version_info(
     feature: &FeatureReference,
     lockfile: Option<&Lockfile>,
     workspace_folder: Option<&Path>,
-) -> Result<Option<Value>, String> {
+) -> Result<Value, String> {
     let current = lockfile
         .and_then(|value| value.features.get(&feature.original))
         .map(|entry| entry.version.clone());
@@ -28,13 +28,13 @@ pub(super) fn build_feature_version_info(
             .unwrap_or("latest")
             .to_string();
         let latest = latest_oci_version(&feature.base, workspace_folder)?;
-        return Ok(Some(version_info_json(
+        return Ok(version_info_json(
             current.or_else(|| Some(wanted.clone())),
             Some(wanted.clone()),
             latest.clone(),
             major_string(&wanted),
             latest.as_deref().and_then(major_string),
-        )));
+        ));
     }
 
     if feature.digest.is_some() {
@@ -42,28 +42,28 @@ pub(super) fn build_feature_version_info(
             exact_catalog_entry(&feature.original, workspace_folder).map(|entry| entry.version)
         });
         let latest = latest_version(&feature.base, workspace_folder);
-        return Ok(Some(version_info_json(
+        return Ok(version_info_json(
             current.or_else(|| wanted.clone()),
             wanted.clone(),
             latest.clone(),
             wanted.as_deref().and_then(major_string),
             latest.as_deref().and_then(major_string),
-        )));
+        ));
     }
 
     let latest = latest_version(&feature.base, workspace_folder);
     let wanted = resolve_wanted_version(feature, lockfile, workspace_folder);
     if latest.is_none() && wanted.is_none() && current.is_none() {
-        return Ok(Some(version_info_json(None, None, None, None, None)));
+        return Ok(version_info_json(None, None, None, None, None));
     }
 
-    Ok(Some(version_info_json(
+    Ok(version_info_json(
         current.or_else(|| wanted.clone()),
         wanted.clone(),
         latest.clone(),
         wanted.as_deref().and_then(major_string),
         latest.as_deref().and_then(major_string),
-    )))
+    ))
 }
 
 fn latest_oci_version(
@@ -549,6 +549,17 @@ impl PartialOrd for ParsedVersion {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn malformed_local_index_and_blobs_are_not_catalog_entries() {
+        let root = crate::test_support::unique_temp_dir("invalid-catalog");
+        std::fs::create_dir_all(root.join("blobs/sha256")).unwrap();
+        std::fs::write(root.join("index.json"), "{").unwrap();
+        assert!(super::local_oci_index_manifests(&root).is_err());
+        std::fs::write(root.join("blobs/sha256/bad"), "{").unwrap();
+        assert!(super::catalog_entry_from_layout_manifest("example", &root, "bad", None).is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     use std::cmp::Ordering;
     use std::collections::BTreeMap;
     use std::fs;
@@ -926,21 +937,12 @@ mod tests {
         let unknown = feature_ref("example-feature", "example-feature", None, None);
         let locked_unknown = lockfile_with("example-feature", "9.9.9");
 
-        let oci_info = build_feature_version_info(&oci, None, None)
-            .expect("oci info")
-            .expect("oci payload");
-        let catalog_info = build_feature_version_info(&catalog, None, None)
-            .expect("catalog info")
-            .expect("catalog payload");
-        let digest_info = build_feature_version_info(&digest, None, None)
-            .expect("digest info")
-            .expect("digest payload");
-        let unknown_info = build_feature_version_info(&unknown, None, None)
-            .expect("unknown info")
-            .expect("unknown payload");
+        let oci_info = build_feature_version_info(&oci, None, None).expect("oci info");
+        let catalog_info = build_feature_version_info(&catalog, None, None).expect("catalog info");
+        let digest_info = build_feature_version_info(&digest, None, None).expect("digest info");
+        let unknown_info = build_feature_version_info(&unknown, None, None).expect("unknown info");
         let locked_unknown_info = build_feature_version_info(&unknown, Some(&locked_unknown), None)
-            .expect("locked unknown info")
-            .expect("locked unknown payload");
+            .expect("locked unknown info");
 
         assert!(oci_info.get("wanted").is_some());
         assert!(oci_info.get("latest").is_some());
